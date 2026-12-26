@@ -22,7 +22,7 @@
   const put = (o, p, v) => { const k = p.split('.'), l = k.pop(); k.reduce((a, x) => a[x] ??= {}, o)[l] = v; };
   const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   const byDate = (a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''));
-  const P = { home: 'M3 11l9-7 9 7v9H3zM9 20v-6h6v6', gk: 'M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7', clip: 'M7 4h10v17H7zM10 2h4v4h-4zM10 11h4M10 15h4', load: 'M3 20h18M6 20v-6M11 20V9M16 20V4', star: 'M4 6h9M4 12h13M4 18h6M17 6h3M20 12h0M14 18h6', cal: 'M4 6h16v14H4zM4 11h16M8 3v5M16 3v5', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9.500-4.500-1.500-8-4.500-8-9.500V6z', plus: 'M12 5v14M5 12h14', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', x: 'M6 6l12 12M18 6L6 18', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', warn: 'M12 3l10 18H2zM12 10v5M12 18v.2', file: 'M6 3h8l4 4v14H6zM14 3v4h4', cam: 'M3 8h4l2-3h6l2 3h4v11H3zM12 17a3.500 3.500 0 100-7 3.500 3.500 0 000 7z' };
+  const P = { home: 'M3 11l9-7 9 7v9H3zM9 20v-6h6v6', gk: 'M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7', clip: 'M7 4h10v17H7zM10 2h4v4h-4zM10 11h4M10 15h4', load: 'M3 20h18M6 20v-6M11 20V9M16 20V4', star: 'M4 6h9M4 12h13M4 18h6M17 6h3M20 12h0M14 18h6', cal: 'M4 6h16v14H4zM4 11h16M8 3v5M16 3v5', cup: 'M8 4h8v5a4 4 0 01-8 0zM8 6H4v1a4 4 0 004 4M16 6h4v1a4 4 0 01-4 4M12 13v4M8 20h8M10 17h4v3h-4z', menu: 'M4 7h16M4 12h16M4 17h16', save: 'M12 4v11M7 10l5 5 5-5M4 20h16', back: 'M12 15V4M7 9l5-5 5 5M4 20h16', eye: 'M2 12c3-5 6.500-7 10-7s7 2 10 7c-3 5-6.500 7-10 7s-7-2-10-7zM12 15a3 3 0 100-6 3 3 0 000 6z', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9.500-4.500-1.500-8-4.500-8-9.500V6z', plus: 'M12 5v14M5 12h14', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', x: 'M6 6l12 12M18 6L6 18', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', warn: 'M12 3l10 18H2zM12 10v5M12 18v.2', file: 'M6 3h8l4 4v14H6zM14 3v4h4', cam: 'M3 8h4l2-3h6l2 3h4v11H3zM12 17a3.500 3.500 0 100-7 3.500 3.500 0 000 7z' };
   const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
   const opt = (list, val, empty) => (empty != null ? `<option value="">${esc(empty)}</option>` : '') + list.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(val ?? '') ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
@@ -69,11 +69,13 @@
     if (S.mode === 'load') return; const c = palette(), k = String(c); if (k === painted) return; painted = k; Tema.apply(c);
     if (S.mode === 'cloud' && !S.D) try { c ? localStorage.setItem('bp-colores', JSON.stringify(c)) : localStorage.removeItem('bp-colores'); } catch { }
   }
-  const pref = () => { S.chosen = true; if (S.mode !== 'load') save('prefs', 'ui', { team: S.team }); };
+  const pref = o => { S.chosen = true; if (S.mode !== 'load') return save('prefs', 'ui', { ...S.db.prefs?.ui, team: S.team, ...o }); };
+  // Titular: el nombre escrito en Mi equipo o, si no hay, el de su cuenta de Claude (S.who). Este último nunca se guarda
+  const myName = () => S.db.prefs?.ui?.name || S.real?.db.prefs?.ui?.name || '', holder = () => myName() || S.who || '';
   function paintSwitch() {
     const el = $('sw'), ts = S.mode === 'load' ? [] : teams(), t = active(); el.hidden = !ts.length; $('app').classList.toggle('has', ts.length > 0); if (!ts.length) return;
     const line = x => [x.comp?.name, x.group?.name].filter(Boolean).join(', ') || x.club || 'Sin liga';
-    const h = `<summary aria-label="Cambiar de equipo. Ahora: ${esc(t ? t.name : 'todos los equipos')}">${t ? teamCrest(t, 44) : crest(-1, 44)}<span><b>${esc(t ? t.name : 'Todos los equipos')}</b><small>${esc(t ? line(t) : `${ts.length} equipos`)}</small></span>${ic('right')}</summary><div>${ts.map(x => `<button type="button" data-a="team" data-v="${esc(x.id)}" aria-pressed="${x.id === t?.id}">${teamCrest(x, 36)}<span><b>${esc(x.name)}</b><small>${esc(line(x))}</small></span></button>`).join('')}${ts.length > 1 ? `<button type="button" data-a="team" data-v="" aria-pressed="${!t}">${crest(-1, 36)}<span><b>Todos los equipos</b><small>Ver el cuaderno completo</small></span></button>` : ''}<button type="button" data-a="new-team"><span style="display:grid;place-items:center">${ic('plus')}</span><b>Añadir equipo</b></button><a href="#equipos"><span style="display:grid;place-items:center">${ic('shield')}</span><b>Equipos y datos</b></a></div>`;
+    const h = `<summary aria-label="Cambiar de equipo. Ahora: ${esc(t ? t.name : 'todos los equipos')}">${t ? teamCrest(t, 44) : crest(-1, 44)}<span><b>${esc(t ? t.name : 'Todos los equipos')}</b><small>${esc(t ? line(t) : `${ts.length} equipos`)}</small></span>${ic('right')}</summary><div>${ts.map(x => `<button type="button" data-a="team" data-v="${esc(x.id)}" aria-pressed="${x.id === t?.id}">${teamCrest(x, 36)}<span><b>${esc(x.name)}</b><small>${esc(line(x))}</small></span></button>`).join('')}${ts.length > 1 ? `<button type="button" data-a="team" data-v="" aria-pressed="${!t}">${crest(-1, 36)}<span><b>Todos los equipos</b><small>Ver el cuaderno completo</small></span></button>` : ''}<button type="button" data-a="new-team"><span style="display:grid;place-items:center">${ic('plus')}</span><b>Añadir equipo</b></button><a href="#equipos"><span style="display:grid;place-items:center">${ic('shield')}</span><b>Mi equipo y ajustes</b></a></div>`;
     if (el._h !== h) { el._h = h; el.innerHTML = h; }
   }
 
@@ -219,23 +221,37 @@
     <div class="go"><div><span class="ti">${ic('shield')}</span><h2>Tu equipo y su liga</h2><p>Busca tu club en la RFFM. La app toma su escudo, sus colores, su clasificación y sus partidos.</p>${btn('new-team', t ? 'Añadir otro equipo' : 'Crear equipo', t ? '' : 'pri')}</div><div><span class="ti">${ic('gk')}</span><h2>Tus porteros</h2><p>Nombre completo, foto, dorsal y datos físicos de cada uno.</p>${btn('new-keeper', 'Añadir portero', t && !k ? 'pri' : '')}</div><div><span class="ti">${ic('clip')}</span><h2>Tu primera sesión</h2><p>Parte de una plantilla, adjunta tus archivos y anota la carga al terminar.</p>${btn('new-session', 'Nueva sesión', k ? 'pri' : '')}</div></div>
     ${S.mode === 'demo' ? '' : `<p class="note">¿Prefieres verlo funcionando antes? <button type="button" class="link" data-a="demo">Explorar con datos de ejemplo</button></p>`}${WEB && S.mode !== 'demo' ? `<p class="note">Lo que guardes se queda en este navegador. ¿Ya tienes una copia de seguridad? <button type="button" class="link" data-a="restore">Restaurarla aquí</button></p>${iosNote()}` : ''}`;
   }
+  // Semana a «off» semanas de la actual: la usan la portada (siempre la de hoy) y Microciclo
+  function weekOf(off) {
+    const mon = add(monday(today()), off * 7), sun = add(mon, 6), wk = sessions().filter(s => s.date >= mon && s.date <= sun), ks = keepers();
+    const days = [...Array(7)].map((_, i) => { const date = add(mon, i), ss = wk.filter(s => s.date === date), byTeam = {}; ss.forEach(s => byTeam[s.teamId] = (byTeam[s.teamId] || 0) + (s.rpeT || 0) * (s.dur || 0)); const re = ks.map(k => ss.some(s => ua(s.players?.[k.id]) != null) ? loadIx[k.id]?.[date] : null).filter(v => v != null); return { date, plan: avg(Object.values(byTeam)) || 0, real: re.length ? avg(re) : null, names: ss.map(s => s.title).join(', ') }; });
+    const done = wk.filter(s => sLoad(s) != null).length, marks = wk.filter(s => s.date <= today()).flatMap(s => Object.values(s.players || {})).filter(p => p.st !== 's'), att = marks.length ? marks.filter(p => p.st === 'p').length / marks.length * 100 : null;
+    const wkLoad = avg(ks.map(k => days.reduce((a, d) => a + (loadIx[k.id]?.[d.date] || 0), 0)).filter(Boolean));
+    const band = (top = '') => `<div class="band wk">${top}<div class="stage"><div class="sec">${chart('c-week', { kind: 'goal', days }, 'Carga prevista y real de cada día de la semana')}<div class="key"><span><i class="p"></i>Prevista</span><span><i></i>Real</span></div></div>
+      <div class="figs"><div><span>Carga por portero</span><b>${nf(wkLoad)}<small>UA</small></b></div><div><span>Sesiones con carga registrada</span><b>${done}<small>de ${wk.length}</small></b></div><div><span>Asistencia</span><b>${att == null ? '—' : nf(att) + '<small>%</small>'}</b></div></div></div></div>`;
+    return { mon, sun, wk, ks, days, band };
+  }
+  const noWeek = '<p class="note">No hay sesiones esta semana. <button class="link" type="button" data-a="new-session">Planificar una</button></p>';
   function vHome() {
     if (!L('keepers').length && !L('sessions').length) return vStart();
-    const mon = add(monday(today()), S.week * 7), sun = add(mon, 6), wk = sessions().filter(s => s.date >= mon && s.date <= sun), ks = keepers();
-    const days = [...Array(7)].map((_, i) => { const date = add(mon, i), ss = wk.filter(s => s.date === date), byTeam = {}; ss.forEach(s => byTeam[s.teamId] = (byTeam[s.teamId] || 0) + (s.rpeT || 0) * (s.dur || 0)); const re = ks.map(k => ss.some(s => ua(s.players?.[k.id]) != null) ? loadIx[k.id]?.[date] : null).filter(v => v != null); return { date, plan: avg(Object.values(byTeam)) || 0, real: re.length ? avg(re) : null, names: ss.map(s => s.title).join(', ') }; });
-    const end = S.week < 0 ? sun : today(), done = wk.filter(s => sLoad(s) != null).length, marks = wk.filter(s => s.date <= today()).flatMap(s => Object.values(s.players || {})).filter(p => p.st !== 's'), att = marks.length ? marks.filter(p => p.st === 'p').length / marks.length * 100 : null;
-    const wkLoad = avg(ks.map(k => days.reduce((a, d) => a + (loadIx[k.id]?.[d.date] || 0), 0)).filter(Boolean));
+    const { wk, ks, band } = weekOf(0), end = today(), who = holder();
     const al = [];
     sessions().filter(pending).slice(0, 3).forEach(s => al.push([`#sesion-${s.id}`, s.title || TYPES[s.type], `Falta registrar la carga del ${dShort(s.date)}`]));
     ks.forEach(k => { const m = metrics(k.id, end); if (m.band === 'hi' || m.band === 'vh') al.push([`#portero-${k.id}`, k.name, `Carga ${m.band === 'vh' ? 'muy alta' : 'alta'}: ${nf(m.ratio, 2)} veces su media`]); if (k.avail && k.avail !== 'ok') al.push([`#portero-${k.id}`, k.name, AVAIL[k.avail]]); const e = evalsOf(k.id)[0]; if (!e) al.push([`#portero-${k.id}`, k.name, 'Aún sin evaluar']); else if (diff(today(), e.date) > 42) al.push([`#portero-${k.id}`, k.name, `Última evaluación hace ${Math.round(diff(today(), e.date) / 7)} semanas`]); });
     const t = active(), st = t && standing(t), from = st ? Math.max(0, Math.min(st.i - 2, st.g.table.length - 5)) : 0, next = sessions().filter(s => s.type === 'm' && s.date >= today() && s.gf == null).pop(), gs = t ? teamGames(t) : [], fx = gs.find(coming), prev = gs.filter(m => m.done).at(-1), nx = fx && (!next || fx.date < next.date) && !sessionOf(t, fx) ? asSession(t, fx) : next;
-    return `${head(`Semana del ${esc(range(mon, sun))}`, 'Carga media por portero y día, en unidades arbitrarias (RPE por minutos).', btn('wk', ic('left'), 'ico', 'data-v="-1" aria-label="Semana anterior"') + (S.week ? btn('wk', 'Hoy', '', 'data-v="0"') : '') + btn('wk', ic('right'), 'ico', 'data-v="1" aria-label="Semana siguiente"') + btn('new-session', ic('plus') + 'Nueva sesión', 'pri'))}
-      <div class="band wk"><div class="stage"><div class="sec">${chart('c-week', { kind: 'goal', days }, 'Carga prevista y real de cada día de la semana')}<div class="key"><span><i class="p"></i>Prevista</span><span><i></i>Real</span></div></div>
-      <div class="figs"><div><span>Carga por portero</span><b>${nf(wkLoad)}<small>UA</small></b></div><div><span>Sesiones con carga registrada</span><b>${done}<small>de ${wk.length}</small></b></div><div><span>Asistencia</span><b>${att == null ? '—' : nf(att) + '<small>%</small>'}</b></div></div></div></div>
-      <div class="cols"><section class="sec"><div class="row"><h2>Sesiones de la semana</h2><a class="link" href="#sesiones">Ver todas</a></div>${wk.length ? `<ul class="list">${wk.reverse().map(sRow).join('')}</ul>` : `<p class="note">No hay sesiones esta semana. <button class="link" type="button" data-a="new-session">Planificar una</button></p>`}</section>
+    return `<div class="hola"><h1>Hola${who ? `, ${esc(who)}` : ''}</h1><p>Tu semana con tus porteros y porteras, en el móvil o en el ordenador.</p>${who || !S.whoOk ? '' : '<button type="button" class="link" data-a="yo">Escribe tu nombre</button>'}</div>
+      <div class="apps">${[['microciclo', 'cal', 'Microciclo', 'La semana de un vistazo'], ['sesiones', 'clip', 'Sesión', 'Tareas, cargas y archivos']].map(([h, i, l, d], n) => `<a href="#${h}"><span class="ti">${ic(i)}</span><i aria-hidden="true">0${n + 1}</i><b>${l}</b><small>${d}</small></a>`).join('')}</div>
+      ${band('<div class="row"><h2>Carga de esta semana</h2><a class="link" href="#microciclo">Ver microciclo</a></div>')}
+      <div class="cols"><section class="sec"><div class="row"><h2>Sesiones de la semana</h2><a class="link" href="#sesiones">Ver todas</a></div>${wk.length ? `<ul class="list">${wk.reverse().map(sRow).join('')}</ul>` : noWeek}</section>
       <section class="sec"><div class="row"><h2>Requiere tu atención</h2></div>${al.length ? `<ul class="list">${al.slice(0, 6).map(([h, a, b]) => `<li><a class="li" style="grid-template-columns:minmax(0,1fr) auto" href="${esc(h)}"><span><b>${esc(a)}</b><small class="mute">${esc(b)}</small></span><span class="k mute">${ic('right')}</span></a></li>`).join('')}</ul>` : '<p class="note">Todo al día: cargas registradas y evaluaciones recientes.</p>'}</section></div>
-      ${st || nx ? `<div class="${st && nx ? 'cols' : 'sec plain'}">${st ? `<section class="sec"><div class="row"><h2>Clasificación</h2><a class="link" href="#equipos">Ver completa</a></div>${table(st, from, from + 5, true)}</section>` : ''}${nx ? `<section class="sec next"><div class="row"><h2>Próximo partido</h2>${nx === next ? `<a class="link" href="#sesion-${esc(next.id)}">Abrir</a>` : `<button type="button" class="link" data-a="fx" data-v="${fx.ri}" data-i="${fx.i}">Preparar</button>`}</div><div>${score(nx, 76)}<p class="mute">${esc([dLong(nx.date), nx.time ? '' : 'hora por confirmar', nx.venue].filter(Boolean).join(' · '))}</p></div>${prev ? `<div><h3>Último resultado</h3><ul class="ms">${card(catGroup(t), prev, '', t)}</ul></div>` : ''}</section>` : ''}</div>` : ''}
+      ${st || nx ? `<div class="${st && nx ? 'cols' : 'sec plain'}">${st ? `<section class="sec"><div class="row"><h2>Clasificación</h2><button type="button" class="link" data-a="ver-liga" data-v="tab" data-i="mi">Ver completa</button></div>${table(st, from, from + 5, true)}</section>` : ''}${nx ? `<section class="sec next"><div class="row"><h2>Próximo partido</h2>${nx === next ? `<a class="link" href="#sesion-${esc(next.id)}">Abrir</a>` : `<button type="button" class="link" data-a="fx" data-v="${fx.ri}" data-i="${fx.i}">Preparar</button>`}</div><div>${score(nx, 76)}<p class="mute">${esc([dLong(nx.date), nx.time ? '' : 'hora por confirmar', nx.venue].filter(Boolean).join(' · '))}</p></div>${prev ? `<div><h3>Último resultado</h3><ul class="ms">${card(catGroup(t), prev, '', t)}</ul></div>` : ''}</section>` : ''}</div>` : ''}
       <section class="sec"><div class="row"><h2>Porteros</h2><a class="link" href="#porteros">Ver fichas</a></div><div class="squad">${ks.slice(0, 6).map(gkCard).join('')}</div></section>`;
+  }
+  function vMicro() {
+    const { mon, sun, wk, band } = weekOf(S.week);
+    const ses = s => { const v = sLoad(s), p = (s.rpeT || 0) * (s.dur || 0); return `<a href="#sesion-${esc(s.id)}" class="${s.type === 'm' ? 'm' : ''}"><b>${esc(s.type === 'm' && s.rival ? `${s.title || 'Partido'}: ${s.rival}` : s.title || TYPES[s.type])}</b><small>${esc([TYPES[s.type], active() ? '' : teamName(s.teamId), s.time].filter(Boolean).join(', '))}</small>${pending(s) ? `<span class="tag warn">${ic('warn')}Falta la carga</span>` : v != null ? `<small><strong>${nf(v)} UA</strong> de media</small>` : p ? `<small>${nf(p)} UA previstas</small>` : ''}</a>`; };
+    return head('Microciclo', `<b>Semana del ${esc(range(mon, sun))}</b><br>Carga media por portero y día, en unidades arbitrarias (RPE por minutos).`, btn('wk', ic('left'), 'ico', 'data-v="-1" aria-label="Semana anterior"') + (S.week ? btn('wk', 'Hoy', '', 'data-v="0"') : '') + btn('wk', ic('right'), 'ico', 'data-v="1" aria-label="Semana siguiente"') + btn('new-session', ic('plus') + 'Nueva sesión', 'pri')) + band()
+      + `<section class="sec"><div class="row"><h2>Día a día</h2><a class="link" href="#sesiones">Todas las sesiones</a></div>${wk.length ? `<ol class="micro">${[...Array(7)].map((_, i) => { const d = add(mon, i), ss = wk.filter(s => s.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')), md = [...new Set(ss.map(s => s.md).filter(Boolean))]; return `<li${d === today() ? ' class="hoy" aria-current="date"' : ''}><div class="dh"><span>${esc(fmt(d, { weekday: 'short' }))}</span><b>${+d.slice(8)}</b>${md.map(x => `<em>${esc(x)}</em>`).join('')}</div><div class="ds">${ss.map(ses).join('') || '<p>Sin sesión</p>'}</div></li>`; }).join('')}</ol>` : noWeek}</section>`;
   }
   const gkCard = k => { const e = total(evalsOf(k.id)[0]); return `<a class="gk" href="#portero-${esc(k.id)}">${pic(k, '', active() ? '' : teamCrest(S.db.teams[k.teamId], 38))}<span><b>${esc(k.name)}</b><small class="mute">${[active() ? '' : esc(teamName(k.teamId)), e != null ? `Nota media ${nf(e, 1)}` : 'Sin evaluar'].filter(Boolean).join(' · ')}</small>${k.avail && k.avail !== 'ok' ? `<br><span class="tag warn">${ic('warn')}${AVAIL[k.avail] || ''}</span>` : ''}</span></a>`; };
   function vKeepers() {
@@ -322,20 +338,24 @@
     const cards = ts.length > 1 ? `<div class="tcs">${ts.map(x => { const q = standing(x); return `<button type="button" data-a="team" data-v="${esc(x.id)}" aria-pressed="${x.id === t?.id}">${teamCrest(x, 48)}<span><b>${esc(x.name)}</b><small>${esc([x.comp?.name, x.group?.name].filter(Boolean).join(', ') || 'Sin liga')}</small></span><span class="num">${q?.me ? q.i + 1 + '.º' : ''}</span></button>`; }).join('')}</div>` : '';
     return (t ? `<div class="band id"><div class="club">${teamCrest(t, 128)}<div><h1>${esc(t.name)}</h1><p class="mute" style="margin-top:7px">${esc(t.rffm || t.club || '')}</p><p>${esc([t.comp?.name, t.group?.name, t.comp?.type, t.season].filter(Boolean).join(' · ') || 'Sin competición asignada')}</p></div><div class="row">${btn('edit-team', 'Editar equipo', 'pri', `data-id="${esc(t.id)}"`)}${t.comp?.name ? `<a class="b" href="${esc(link(t))}" target="_blank" rel="noopener">Abrir en rffm.es</a>` : ''}${btn('new-team', ic('plus') + 'Añadir equipo')}</div></div>
         ${me ? `<div class="kpis"><div>Posición<b>${st.i + 1}.º<small>de ${st.g.table.length}</small></b></div><div>Puntos<b>${esc(me[8])}<small>en ${plu(me[2], 'partido')}</small></b></div><div>Goles encajados por partido<b>${nf(st.gc, 2)}<small>${st.rank}.º menos goleado</small></b></div><div>Últimos partidos<b>${run(String(me[9] || '').replace(/[^GEP]/g, ''))}</b></div></div>` : ''}</div>`
-      : head('Equipos y liga', S.cat ? `Competiciones de la RFFM, temporada ${esc(S.cat.season)}. Datos del ${esc(dataDay())}.` : '', btn('new-team', ic('plus') + 'Añadir equipo', 'pri')))
-      + cards + (ts.length ? '' : '<p class="note">Crea tu primer equipo y asígnale su categoría, división y grupo.</p>')
+      : head('Mi equipo', S.cat ? `Competiciones de la RFFM, temporada ${esc(S.cat.season)}. Datos del ${esc(dataDay())}.` : '', btn('new-team', ic('plus') + 'Añadir equipo', 'pri')))
+      + cards + settings() + (ts.length ? '' : '<p class="note">Crea tu primer equipo y asígnale su categoría, división y grupo.</p>')
       + (t?.rffm && t.comp?.id ? (gs.length ? `<div class="cols two">${[['Últimos resultados', gs.filter(m => m.done).slice(-3).reverse(), 'Todavía no hay resultados.'], ['Próximos partidos', gs.filter(coming).slice(0, 3), 'No quedan partidos por jugar.']].map(([h, a, no]) => `<section class="sec"><div class="row"><h2>${h}</h2><a class="link" href="#liga">Ver el grupo</a></div>${a.length ? `<ul class="ms">${a.map(m => card(catGroup(t), m, '', t)).join('')}</ul>` : `<p class="note">${no}</p>`}</section>`).join('')}</div>` : gk === 'load' ? calNote(gk) : '') : '')
       + (st ? standPanel(st)
         : t?.comp?.name ? `<p class="note">${S.cat ? 'Este grupo todavía no tiene clasificación en rffm.es.' : 'No se ha podido cargar la clasificación. Vuelve a abrir la página para reintentarlo.'}</p>` : '')
-      + (t ? `<section class="sec"><div class="row"><h2>Porteros del equipo</h2><button type="button" class="link" data-a="new-keeper">Añadir portero</button></div>${ks.length ? `<div class="row" style="gap:12px 26px">${ks.map(k => `<a class="who" style="text-decoration:none" href="#portero-${esc(k.id)}">${pic(k, 'av')}<b>${esc(k.name)}</b></a>`).join('')}</div>` : '<p class="note">Este equipo aún no tiene porteros.</p>'}</section>` : '')
-      + `<section class="sec"><div class="row"><h2>Tus datos</h2></div><p class="mute">${WEB ? `Tu cuaderno se guarda solo en este navegador. Nadie más lo ve y no se envía a ningún sitio, pero se pierde si borras los datos del navegador. Descarga una copia a menudo: también sirve para pasarlo a otro dispositivo. La copia no incluye los archivos adjuntos a las sesiones.</p>${iosNote()}` : 'Cada entrenador ve solo su cuaderno: porteros, fotos, sesiones y evaluaciones son privados de tu cuenta. Los archivos que adjuntas a una sesión sí los pueden abrir quienes tengan permiso para editar esta página.</p>'}<div class="row">${S.dl ? btn('backup', 'Descargar copia de seguridad') : btn('backup', 'Copiar copia de seguridad')}${btn('restore', 'Restaurar una copia')}${S.mode === 'cloud' ? btn('demo', 'Ver el ejemplo') : ''}</div></section>`;
+      + (t ? `<section class="sec"><div class="row"><h2>Porteros del equipo</h2><button type="button" class="link" data-a="new-keeper">Añadir portero</button></div>${ks.length ? `<div class="row" style="gap:12px 26px">${ks.map(k => `<a class="who" style="text-decoration:none" href="#portero-${esc(k.id)}">${pic(k, 'av')}<b>${esc(k.name)}</b></a>`).join('')}</div>` : '<p class="note">Este equipo aún no tiene porteros.</p>'}</section>` : '');
+  }
+  function settings() {
+    return `<section class="sec" id="ajustes"><div class="row"><h2>Ajustes de la app</h2></div>
+      <div class="yo"><label>Tu nombre<input id="yo" type="text" maxlength="40" autocomplete="given-name" value="${esc(myName())}" placeholder="${esc(S.who || 'Cómo quieres que te salude la app')}"></label><p class="mute small">Es el nombre del saludo de la portada. ${S.who ? 'Si lo dejas vacío, se usa el de tu cuenta de Claude.' : WEB ? 'Se guarda solo en este navegador, así que cada entrenador escribe el suyo.' : ''}</p></div>
+      <h3>Tus datos</h3><p class="mute">${WEB ? `Tu cuaderno se guarda solo en este navegador. Nadie más lo ve y no se envía a ningún sitio, pero se pierde si borras los datos del navegador. Descarga una copia a menudo: también sirve para pasarlo a otro dispositivo. La copia no incluye los archivos adjuntos a las sesiones.</p>${iosNote()}` : 'Cada entrenador ve solo su cuaderno: porteros, fotos, sesiones y evaluaciones son privados de tu cuenta. Los archivos que adjuntas a una sesión sí los pueden abrir quienes tengan permiso para editar esta página.</p>'}<div class="row">${S.dl ? btn('backup', 'Descargar copia de seguridad') : btn('backup', 'Copiar copia de seguridad')}${btn('restore', 'Restaurar una copia')}${S.mode === 'cloud' ? btn('demo', 'Ver el ejemplo') : ''}</div></section>`;
   }
 
   const dataDay = () => S.cat ? fmt(S.cat.updated, { day: 'numeric', month: 'long' }) : '';
   function pickLeague(comp, group, me) { const c = compOf(comp) || S.cat.comps[0]; S.lg = { comp: c.id, group: c.groups.some(g => g.id === group) ? group : c.groups[0].id, me: me || '', tab: S.lg?.tab || 'res', r: null, more: 3 }; }
   function vLeague() {
     if (!S.cat) return head('Resultados', '') + '<p class="note">Cargando las ligas de la RFFM…</p>';
-    const t = active(); if (!S.lg) pickLeague(t?.comp?.id, t?.group?.id, t?.rffm);
+    const t = active(); if (!S.lg) pickLeague(t?.comp?.id, t?.group?.id, t?.rffm); if (S.tab) { S.lg.tab = S.tab; S.lg.r = null; S.tab = ''; }
     const q = S.lg, C = S.cat.comps, c = compOf(q.comp), g = c.groups.find(x => x.id === q.group), k = fixtures(c, g.id), ms = matches(k), mine = q.me || (t?.group?.id === g.id ? t.rffm : ''), hits = (S.lq || '').trim().length > 2 ? findTeams(S.lq.trim()) : null;
     const sel = (id, l, list, v) => `<label>${l}<select id="${id}">${opt(list, v)}</select></label>`, types = [...new Set(C.map(x => x.type))], cats = [...new Set(C.filter(x => x.type === c.type).map(x => x.cat))];
     const top = `<section class="sec"><div class="fields lgf">${sel('lg-ty', 'Modalidad', types.map(x => [x, x]), c.type)}${sel('lg-cat', 'Categoría', cats.map(x => [x, x]), c.cat)}${sel('lg-comp', 'División', C.filter(x => x.type === c.type && x.cat === c.cat).map(x => [x.id, x.name]), c.id)}${sel('lg-group', 'Grupo', c.groups.map(x => [x.id, x.name]), g.id)}</div>
@@ -511,6 +531,8 @@
       if (k === 'keeper') return removeKeeper(id);
       remove(l, id, { team: 'Equipo borrado', session: 'Sesión borrada', eval: 'Evaluación borrada' }[k]);
     },
+    'ver-liga': e => { S.tab = e.v; if (e.i === 'mi') S.lg = null; location.hash === '#liga' ? render(true) : location.hash = '#liga'; },
+    yo: () => { S.go = 'yo'; location.hash === '#equipos' ? render(true) : location.hash = '#equipos'; },
     wk: e => { S.week = +e.v ? S.week + +e.v : 0; render(); },
     type: e => { S.type = e.v; render(); }, more: () => { S.more = (S.more || 40) + 40; render(); },
     demo: () => { S.real = { db: S.db, mode: S.mode }; S.db = demo(); S.mode = 'demo'; S.team = 'e1'; S.week = 0; S.lg = null; reindex(); location.hash = '#inicio'; render(true); },
@@ -525,20 +547,38 @@
     restore: () => pick('application/json,.json', async f => {
       let b; try { b = JSON.parse(await f.text()); if (b.app !== 'bajo-palos') throw 0; } catch { return toast('Este archivo no es una copia de GK LAB.'); }
       let n = 0; for (const l of LISTS.slice(0, 5)) for (const [id, d] of Object.entries(b.db?.[l] || {})) if (/^[\w-]{1,60}$/.test(id) && !S.db[l][id] && d && typeof d === 'object' && (!['sessions', 'evals'].includes(l) || /^\d{4}-\d\d-\d\d$/.test(d.date))) { if (!await save(l, id, d)) return render(); n++; }
+      const nm = b.db?.prefs?.ui?.name; if (typeof nm === 'string' && nm.trim() && !myName()) { await pref({ name: nm.trim().slice(0, 40) }); n++; }
       render(); toast(n ? `${n} registros restaurados.` : 'No había nada nuevo que restaurar.');
     })
   };
   const dl = (filename, data) => S.dl.save({ filename, data }).then(() => { }, () => toast('Descarga cancelada.'));
 
   // ───────── Render y rutas
-  const NAV = [['inicio', 'Inicio', 'home'], ['porteros', 'Porteros', 'gk'], ['sesiones', 'Sesiones', 'clip'], ['cargas', 'Cargas', 'load'], ['evaluacion', 'Evaluación', 'star'], ['liga', 'Resultados', 'cal'], ['equipos', 'Equipos', 'shield']];
+  const NAV = [['inicio', 'Inicio', 'home'], ['porteros', 'Porteros', 'gk'], ['microciclo', 'Microciclo', 'cal'], ['liga', 'Resultados', 'cup'], ['equipos', 'Mi equipo', 'shield']];
+  const UP = { sesiones: 'microciclo', cargas: 'porteros', evaluacion: 'porteros' };      // apartados que no están en la barra y a cuál pertenecen
   $('nav').innerHTML = NAV.map(([h, l, i]) => `<a href="#${h}">${ic(i)}<span>${l}</span></a>`).join('');
+  // Menú de la cabecera: todo lo que hace la app. En pantallas pequeñas va en la barra de arriba; en las demás, en la esquina derecha del contenido
+  function paintMenu(cur) {
+    const el = $('menu'); el.hidden = S.mode === 'load'; const k = L('keepers').length, a = (h, i, l, d) => `<a href="#${h}"${h === cur ? ' aria-current="page"' : ''}>${ic(i)}<span><b>${l}</b><small>${d}</small></span></a>`, b = (x, i, l, d, y = '') => `<button type="button" data-a="${x}" ${y}>${ic(i)}<span><b>${l}</b><small>${d}</small></span></button>`;
+    if (!el.firstChild) el.innerHTML = `<summary aria-label="Menú con todos los apartados">${ic('menu')}<span>Menú</span></summary><div></div>`;
+    el._h = [       // el contenido se crea al abrirlo
+      ['Planificación', a('microciclo', 'cal', 'Microciclo', 'La semana de un vistazo'), a('sesiones', 'clip', 'Sesiones', 'Todas las tuyas y 4 de ejemplo'), b('new-session', 'plus', 'Nueva sesión', 'Entrenamiento, partido o gimnasio')],
+      ['Porteros', a('porteros', 'gk', 'Porteros', 'Fichas con foto y datos físicos'), a('cargas', 'load', 'Cargas', 'Últimos 7 días frente a 4 semanas'), a('evaluacion', 'star', 'Evaluación', 'Notas por bloques y su evolución'), b('new-keeper', 'plus', 'Añadir portero', 'Nombre, foto y dorsal'), b('new-eval', 'plus', 'Nueva evaluación', 'Del 1 al 10 en cada criterio', k ? '' : 'disabled')],
+      ['Competición', b('ver-liga', 'cup', 'Resultados', 'Todas las ligas de la RFFM', 'data-v="res"'), b('ver-liga', 'cal', 'Próximas jornadas', 'Fecha, hora y campo', 'data-v="prox"'), b('ver-liga', 'load', 'Clasificación', 'Con los escudos del grupo', 'data-v="tab"')],
+      ['Mi equipo y ajustes', a('equipos', 'shield', 'Mi equipo', 'Liga, escudo y colores'), b('new-team', 'plus', 'Añadir equipo', 'Búscalo por su club'), b('yo', 'gk', 'Tu nombre', 'El del saludo de la portada'), b('backup', 'save', S.dl ? 'Descargar copia de seguridad' : 'Copiar copia de seguridad', 'Tu cuaderno en un archivo'), b('restore', 'back', 'Restaurar una copia', 'Recupera tu cuaderno'), S.mode === 'cloud' && !S.D ? b('demo', 'eye', 'Ver el ejemplo', 'La app con datos inventados') : '']
+    ].map(([t, ...x]) => `<section><h2>${t}</h2>${x.join('')}</section>`).join('');
+    if (el.open) fillMenu();
+  }
+  const fillMenu = on => { const d = $('menu').lastElementChild, h = on === false ? '' : $('menu')._h; if (d._h !== h) { d._h = h; d.innerHTML = h; } };
+  const small = matchMedia('(max-width:820px)'), placeMenu = () => small.matches ? $('nav').before($('menu')) : $('top').append($('menu')); small.addEventListener('change', placeMenu); placeMenu(); $('app').classList.toggle('web', !!WEB);
+  // Sale del editor abierto y ofrece recuperar lo que no se haya guardado
+  const leave = () => { const D = S.D, img = { ...crop }; S.D = null; crop.img = null; if (D.dirty) toast('Has salido sin guardar', 'Recuperar', () => { S.D = D; Object.assign(crop, img); render(true); }); };
   function route() {
     const h = location.hash.slice(1) || 'inicio', id = h.slice(h.indexOf('-') + 1);
     if (h.startsWith('portero-')) return ['porteros', () => vKeeper(id)];
     if (h.startsWith('ejemplo-')) return ['sesiones', () => vExample(id)];
     if (h.startsWith('sesion-')) return ['sesiones', () => vSession(id)];
-    return { porteros: ['porteros', vKeepers], sesiones: ['sesiones', vSessions], cargas: ['cargas', vLoads], evaluacion: ['evaluacion', vEvals], liga: ['liga', vLeague], equipos: ['equipos', vTeams] }[h] || ['inicio', vHome];
+    return { porteros: ['porteros', vKeepers], microciclo: ['microciclo', vMicro], sesiones: ['sesiones', vSessions], cargas: ['cargas', vLoads], evaluacion: ['evaluacion', vEvals], liga: ['liga', vLeague], equipos: ['equipos', vTeams] }[h] || ['inicio', vHome];
   }
   function render(toTop) {
     const v = $('view'), a = document.activeElement, fid = v.contains(a) ? a.id || null : null, key = v.contains(a) && !fid && a.dataset.a ? [a.dataset.a, a.dataset.v, a.dataset.i, a.dataset.id] : null; let s0, s1; try { s0 = a.selectionStart; s1 = a.selectionEnd; } catch { }
@@ -546,7 +586,7 @@
     const scr = $('main').scrollTop, inner = [...v.querySelectorAll('.opts')].map(o => o.scrollTop);
     const [sec, view] = route(); charts = {}; ro.disconnect();
     const cur = S.D ? { keeper: 'porteros', team: 'equipos', session: 'sesiones', eval: 'evaluacion' }[S.D.k] : sec;
-    document.querySelectorAll('#nav a').forEach(x => x.getAttribute('href') === '#' + cur ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
+    const up = UP[cur] || cur; document.querySelectorAll('#nav a').forEach(x => x.getAttribute('href') === '#' + up ? x.setAttribute('aria-current', up === cur ? 'page' : 'true') : x.removeAttribute('aria-current')); paintMenu(cur);
     const bar = S.mode === 'demo' ? `<div class="demo"><span>Datos de ejemplo inventados. Nada de lo que cambies aquí se guarda.</span>${btn('demo-end', 'Volver a mi cuaderno')}</div>` : S.mode === 'none' ? `<div class="demo"><span>${WEB ? 'Este navegador no deja guardar datos. Prueba fuera de la ventana privada o con otro navegador.' : 'Esta vista no puede guardar datos. Inicia sesión en Claude para usar tu cuaderno.'}</span>${btn('demo', 'Ver el ejemplo')}</div>` : S.slow ? '<p class="demo">El almacén tarda en responder. Lo que ves puede no estar al día.</p>' : '';
     $('bar').innerHTML = bar; v.innerHTML = (S.mode === 'load' ? '<p class="mute">Cargando tu cuaderno…</p>' : S.D ? E[S.D.k]() : view());
     v.classList.toggle('ed', !!S.D); if (S.D) { calc(); drawCrop(); }
@@ -556,6 +596,7 @@
       const f = fid ? $(fid) : key ? [...v.querySelectorAll('[data-a]')].find(x => [x.dataset.a, x.dataset.v, x.dataset.i, x.dataset.id].join() === key.join()) : null;
       if (f) { f.focus({ preventScroll: true }); try { if (s0 != null) f.setSelectionRange(s0, s1); } catch { } }
     }
+    if (S.go) { const x = $(S.go); if (x) { S.go = ''; x.scrollIntoView({ block: 'center' }); x.focus({ preventScroll: true }); } }
     $('tip').hidden = true;
   }
   addEventListener('hashchange', () => {
@@ -563,10 +604,12 @@
     S.D = null; S.q = ''; S.lq = ''; S.more = 0; render(true);
   });
   document.addEventListener('click', e => {
-    if (!e.target.closest('#sw > summary')) $('sw').open = false;
-    const t = e.target.closest('[data-a]'); if (t && !t.disabled) { e.preventDefault(); return A[t.dataset.a]?.(t.dataset.id != null || t.dataset.v != null || t.dataset.i != null ? { ...t.dataset } : {}); }
-    const n = e.target.closest('#nav a'); if (n && S.D && n.getAttribute('href') === (location.hash || '#inicio')) { const D = S.D, img = { ...crop }; close(); if (D.dirty) toast('Has salido sin guardar', 'Recuperar', () => { S.D = D; Object.assign(crop, img); render(true); }); }
+    if (e.target.closest('#menu > summary')) fillMenu();
+    for (const i of ['sw', 'menu']) if (!e.target.closest(`#${i} > summary`)) $(i).open = false;
+    const t = e.target.closest('[data-a]'); if (t && !t.disabled) { e.preventDefault(); if (S.D && t.closest('#menu') && !/^(backup|restore)$/.test(t.dataset.a)) leave(); return A[t.dataset.a]?.(t.dataset.id != null || t.dataset.v != null || t.dataset.i != null ? { ...t.dataset } : {}); }
+    const n = e.target.closest('#nav a,#menu a'); if (n && S.D && n.getAttribute('href') === (location.hash || '#inicio')) { leave(); render(true); }
   });
+  $('menu').addEventListener('toggle', e => { if (!e.target.open) fillMenu(false); });
   document.addEventListener('toggle', e => { if (e.target.dataset?.k && S.D) (S.D.open ??= {})[e.target.dataset.k] = e.target.open; }, true);
   document.addEventListener('input', e => {
     const t = e.target;
@@ -595,6 +638,7 @@
       else { const l = C.filter(x => t.id === 'lg-ty' ? x.type === t.value : x.type === c.type && x.cat === t.value); pickLeague((l.find(x => x.cat === c.cat) || l[0]).id); }
       return render();
     }
+    if (t.id === 'yo') { return pref({ name: t.value.trim() || undefined }).then(ok => { if (ok) toast(S.mode === 'demo' ? 'Guardado en el ejemplo. No se conserva.' : 'Guardado'); render(); }); }
     if (t.id === 'fasof') { S.asof = t.value > today() ? '' : t.value; return render(); }
     if (!S.D) return;
     if ('r' in t.dataset) return render();
@@ -602,7 +646,7 @@
     if (S.D.k === 'eval' && (t.dataset.f === 'keeperId' || t.dataset.f === 'date')) return render();
     if (t.dataset.f === 'rffm') { delete S.D.d.colors; if (t.value) named(S.D.d); render(); }
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('sw').open) { $('sw').open = false; $('sw').firstElementChild.focus(); } if ((e.metaKey || e.ctrlKey) && e.key === 's' && S.D) { e.preventDefault(); A.save(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const i of ['sw', 'menu']) if ($(i).open) { $(i).open = false; $(i).firstElementChild.focus(); } if ((e.metaKey || e.ctrlKey) && e.key === 's' && S.D) { e.preventDefault(); A.save(); } });
   let drag = null;
   document.addEventListener('pointerdown', e => { if (e.target.id === 'crop' && crop.img) { drag = { x: e.clientX, y: e.clientY, cx: crop.x, cy: crop.y }; e.target.setPointerCapture(e.pointerId); } });
   document.addEventListener('pointermove', e => {
@@ -618,6 +662,8 @@
     const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
     use('downloads').then(d => { S.dl = d; d && !S.D && render(); }); use('assets').then(a => { S.assets = a; a && render(); });
     const [d, user] = await Promise.all([use('db'), use('user')]), me = d && user ? await user.id() : null;
+    // Solo el nombre de pila, y solo en pantalla: el de la cuenta puede cambiar y no se guarda
+    Promise.resolve(user?.name?.()).catch(() => '').then(n => { S.who = String(n || '').trim().split(/\s+/)[0]; S.whoOk = true; if (S.mode !== 'load' && !S.D) render(); });
     const real = (mode, o) => { if (S.real) { S.real.mode = mode; if (o) S.real.db = o; } else { S.mode = mode; if (o) S.db = o; } };
     if (!d || !me) { real('none'); return render(); }
     db = d; base = `data/users/${me}/lists`;
