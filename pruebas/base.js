@@ -13,7 +13,7 @@ if(require.main===module)(async()=>{
  for(const [n,o] of [['d',{viewport:{width:1280,height:860}}],['m',{viewport:{width:390,height:844},colorScheme:'dark'}]]){
   const p=await mk(o);await p.screenshot({path:S+n+'-0start.png'});
   await p.click('[data-a=demo]');await p.waitForTimeout(300);
-  for(const h of ['inicio','porteros','portero-k1','sesiones','cargas','evaluacion','equipos']){await p.evaluate(h=>location.hash=h,h);await p.waitForTimeout(250);
+  for(const h of ['inicio','porteros','portero-k1','sesiones','cargas','evaluacion','equipos','informes','ajustes']){await p.evaluate(h=>location.hash=h,h);await p.waitForTimeout(250);
    const w=await p.evaluate(()=>{const m=document.getElementById('main');return [m.scrollWidth-m.clientWidth,m.scrollHeight]});if(w[0]>0)errs.push(n+' '+h+' overflow '+w);
    await p.setViewportSize({width:o.viewport.width,height:Math.min(2600,w[1]+120)});await p.waitForTimeout(150);await p.screenshot({path:S+n+'-'+h+'.png'});await p.setViewportSize(o.viewport)}
  }

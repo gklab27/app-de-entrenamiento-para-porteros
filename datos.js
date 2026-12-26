@@ -13,6 +13,15 @@ const RPE = ['Reposo', 'Muy, muy suave', 'Suave', 'Moderado', 'Algo duro', 'Duro
 const MDS = ['MD-5', 'MD-4', 'MD-3', 'MD-2', 'MD-1', 'MD', 'MD+1', 'MD+2'];
 const TAGS = ['Blocaje', 'Desvío', 'Caída', 'Juego aéreo', 'Uno contra uno', 'Reacción', 'Colocación', 'Juego de pies', 'Distribución', 'Balón parado', 'Comunicación', 'Fuerza', 'Potencia', 'Movilidad', 'Prevención'];
 const ZONES = ['Escuadra izquierda', 'Centro alto', 'Escuadra derecha', 'Media altura izquierda', 'Centro', 'Media altura derecha', 'Abajo izquierda', 'Centro raso', 'Abajo derecha'];
+// Informe de partido: acciones que se cuentan con palotes, criterios del 1 al 4 y si el gol se podía evitar
+const ACTIONS = [['blo', 'Blocajes'], ['par', 'Paradas y desvíos'], ['sal', 'Salidas a centro'], ['pun', 'Despejes de puños'], ['uno', 'Uno contra uno'], ['cor', 'Pase corto con el pie'], ['lar', 'Pase largo con el pie'], ['man', 'Saque con la mano']];
+const MARKS = [
+  { n: 'Sin balón', items: [['col', 'Colocación respecto al balón y la portería'], ['alt', 'Altura de la posición según el juego'], ['esp', 'Defensa del espacio a la espalda'], ['abp', 'Colocación en balón parado']] },
+  { n: 'Comunicación', items: [['ord', 'Orden a la defensa'], ['avi', 'Avisos claros y a tiempo'], ['bpa', 'En balón parado'], ['ton', 'Tono: calma y seguridad']] },
+  { n: 'Toma de decisiones', items: [['sal', 'Salir o quedarse'], ['blo', 'Blocar o desviar'], ['jug', 'Jugar corto o largo'], ['rit', 'Acelerar o pausar el juego']] }
+];
+const LEVELS = ['Por trabajar', 'En proceso', 'Consolidado', 'Punto fuerte'];
+const AVOID = { s: 'Sí', n: 'No', d: 'Dudoso' };
 const EXERCISES = ['Activación con balón', 'Movilidad de cadera y hombro', 'Blocaje frontal en serie', 'Blocaje raso con desplazamiento', 'Caída lateral desde rodillas', 'Estirada con paso previo', 'Desvío a mano cambiada', 'Reacción con rebote', 'Salida aérea con oposición', 'Centros laterales', 'Uno contra uno en reducción', 'Salida a los pies', 'Pase corto bajo presión', 'Golpeo largo a zona', 'Saque de mano a banda', 'Colocación según balón', 'Córner y falta lateral', 'Saltos pliométricos', 'Core y estabilidad', 'Vuelta a la calma'];
 const ex = (n, min, s, r, i, d) => ({ n, min, s, r, i, d: d || '' });
 const TEMPLATES = [
@@ -88,5 +97,18 @@ function demoData(today, add) {
     BLOCKS.forEach((b, bi) => b.items.forEach(([c]) => scores[c] = Math.max(2, Math.min(10, Math.round(base + v * .5 + ((bi + i) % 3 - 1) * .8 + rnd() * 2 - 1)))));
     evals[kid + v] = { keeperId: kid, date: add(today, d + i), context: v ? 'Seguimiento' : 'Inicial', scores, strong: 'Buena posición de base y manos firmes en el blocaje frontal.', improve: 'Decidir antes en los centros al segundo palo.', goal: v ? 'Atacar el balón aéreo en el punto más alto.' : '' };
   }));
+  // Informe de los dos últimos partidos de cada equipo. Los goles son los que ya se habían anotado arriba
+  for (const tid of ['e1', 'e2']) Object.values(sessions).filter(s => s.type === 'm' && s.teamId === tid && s.date < today).slice(-2).forEach((s, v) => {
+    const p = Object.values(s.players).find(p => p.st === 'p' && p.shots); if (!p) return;
+    s.cond = ['Campo mojado y viento de cara en la primera parte. Rival muy directo.', 'Césped artificial, sol de frente en la segunda parte.'][v];
+    p.rep = {
+      a: { blo: { b: 6 + v, m: 1, n: '' }, par: { b: 3, m: 1 + v, n: 'Bien orientado el desvío a banda.' }, sal: { b: 2, m: 2, n: 'Le cuesta en el segundo palo.' }, uno: { b: 1 + v, m: 0, n: '' }, cor: { b: 11, m: 2, n: '' }, lar: { b: 4, m: 3, n: 'Busca siempre la misma banda.' }, man: { b: 5, m: 0, n: '' } },
+      r: { col: 3, alt: 2 + v, esp: 2, abp: 3, ord: 2, avi: 3, bpa: 2, ton: 4, sal: 2, blo: 3, jug: 3, rit: 2 },
+      imp: 'Partido serio, con dudas en los balones aéreos.',
+      mom: [{ min: 12, q: 'Balón a la espalda de la defensa', d: 'Sale rápido y despeja fuera del área', s: '+' }, { min: 38, q: 'Córner cerrado al segundo palo', d: 'Se queda en la línea', s: '-' }, { min: 71, q: 'Uno contra uno tras pérdida', d: 'Aguanta de pie y bloca abajo', s: '+' }],
+      keep: 'Salidas fuera del área con decisión.', fix: 'Atacar el centro al segundo palo.', msg: 'Has mandado muy bien en el uno contra uno. Esta semana trabajamos el centro lateral.'
+    };
+    p.shots.filter(x => x.r === 'g').forEach((x, i) => Object.assign(x, { min: 38 + i * 17, x: [66, 38, 52][i % 3], y: [30, 52, 74][i % 3], ev: ['d', 'n', 's'][i % 3], why: ['Balón al segundo palo sin salir.', 'Remate cruzado, bien colocado.', 'Rechace al centro del área.'][i % 3] }));
+  });
   return { teams, keepers, sessions, evals, photos: {} };
 }

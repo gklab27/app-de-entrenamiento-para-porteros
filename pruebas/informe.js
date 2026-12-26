@@ -1,0 +1,49 @@
+// Informe de partido: desde un partido de la RFFM y desde uno propio, con dos porteros, goles compartidos con la sesión, borrado y recuperación
+const W=+process.env.W||1280,N=process.env.N||'if';const {srv,mock,S,chromium}=require('./base.js'),assert=require('assert');
+(async()=>{const b=await chromium.launch(),errs=[],c=await b.newContext({viewport:{width:W,height:860},locale:'es-ES'});await c.addInitScript(mock);const p=await c.newPage();p.setDefaultTimeout(8000);p.on('pageerror',e=>errs.push(e.stack));p.on('console',m=>m.type()==='error'&&errs.push(m.text()));
+const go=async h=>{await p.evaluate(h=>location.hash=h,h);await p.waitForTimeout(250)},tap=async(a,i,v,n=1)=>{for(;n--;)await p.locator(`[data-a=${a}][data-i="${i}"][data-v="${v}"]`).click()},f=x=>p.locator(`#view [data-f$="${x}"]`),txt=s=>p.locator(s).innerText(),db=()=>p.evaluate(()=>Object.entries(JSON.parse(localStorage.db)).filter(([k])=>/\/sessions\//.test(k)).map(([,d])=>d));
+const shot=async n=>{await p.evaluate(()=>document.getElementById('toast').hidden=true);const h=await p.evaluate(()=>document.getElementById('main').scrollHeight);await p.setViewportSize({width:W,height:Math.min(5000,h+130)});await p.waitForTimeout(150);const o=await p.evaluate(()=>{const m=document.getElementById('main');return m.scrollWidth-m.clientWidth});if(o>0)errs.push(n+' desborda '+o);await p.screenshot({path:S+N+'-'+n+'.png'});await p.setViewportSize({width:W,height:860})};
+await p.goto('http://localhost:'+(process.env.PORT||8123)+'/#equipos');await p.waitForTimeout(700);
+await p.click('.head [data-a=new-team]');await p.fill('#cq','madrid femenino infantil');await p.waitForTimeout(150);await p.locator('.hits button',{hasText:'Primera Infantil'}).first().click();await p.click('[data-a=save]');await p.waitForTimeout(700);
+// Mi equipo: solo el equipo, el último partido y el próximo
+assert.deepEqual(await p.locator('#view h2').allTextContents(),['Último partido','Próximo partido']);assert.equal(await p.locator('#view .std,#view #yo,#view .mc').count(),0);assert.equal(await p.locator('.next >> nth=1').locator('[data-a=inf]').count(),0,'el que no se ha jugado no tiene informe');
+// sin porteros se ofrece crearlos
+await p.click('.next [data-a=inf]');assert.match(await txt('#view'),/aún no tiene porteros/);await p.click('#view [data-a=new-keeper]');await p.fill('#f-name','Lucía Uno');await p.fill('#f-num','1');await p.click('[data-a=save]');await p.waitForTimeout(150);
+await go('#porteros');await p.click('.add');await p.fill('#f-name','Vega Dos');await p.fill('#f-num','13');await p.click('[data-a=save]');await p.waitForTimeout(150);
+await go('#equipos');await p.click('.next [data-a=inf]');await p.waitForTimeout(150);assert.equal(await txt('#view h1'),'Informe de partido');assert.equal(await p.locator('.quien .chip').count(),2);
+// las ocho acciones y los doce criterios de la hoja
+assert.deepEqual(await p.locator('.acc>div:not(.ah)>b').allTextContents(),['Blocajes','Paradas y desvíos','Salidas a centro','Despejes de puños','Uno contra uno','Pase corto con el pie','Pase largo con el pie','Saque con la mano']);assert.equal(await p.locator('.nv').count(),12);
+// vacío no se guarda
+await p.click('[data-a=save]');await p.waitForTimeout(100);assert.match(await txt('#toast'),/Rellena algo/);assert.equal((await db()).length,0);
+// palotes: suman, restan y no bajan de cero
+await tap('palo','blo','b',6);await tap('palo','blo','-b');assert.equal(await p.locator('[data-a=palo][data-i=blo][data-v=b] b').innerText(),'5');assert.equal(await p.evaluate(()=>document.activeElement.dataset.v),'-b','el foco se queda donde estaba');await tap('palo','sal','m',2);assert(await p.locator('[data-a=palo][data-i=uno][data-v="-b"]').isDisabled());await f('.a.blo.n').fill('<b>Firme</b>');
+await tap('nivel','col',3);await tap('nivel','ton',4);await tap('nivel','rit',1);await tap('nivel','rit',1);assert.equal(await p.locator('[data-a=nivel][data-i=rit][aria-pressed=true]').count(),0,'se puede desmarcar');
+await p.locator('[data-f=cond]').fill('Viento');await f('.imp').fill('Buen partido');
+await f('mom.0.min').fill('23');await f('mom.0.q').fill('Balón a la espalda');await tap('mom-s',0,'+');await p.click('[data-a=mom-add]');assert.match(await p.evaluate(()=>document.activeElement.id),/mom-1-min$/);await p.click('[data-a=mom-add]');await p.locator('[data-a=mom-del][data-i="2"]').click();assert.equal(await p.locator('.mo').count(),2);
+// goles: zona, punto con el dedo y con el teclado, evitable y causa
+await p.click('[data-a=gol-add]');await f('shots.0.min').fill('41');await tap('gol-z',0,6);const q=await p.locator('button.cancha').boundingBox();await p.locator('button.cancha').click({position:{x:q.width*.7,y:q.height*.4}});assert.match(await txt('.gl'),/Abajo izquierda/);assert.match(await txt('.gl'),/Dentro del área, por la derecha/);await tap('gol-ev',0,'s');await f('.why').fill('Mal colocada');
+await p.click('[data-a=gol-add]');const k=p.locator('button.cancha').nth(1);await k.focus();await p.keyboard.press('Enter');assert.match(await p.locator('.gl').nth(1).innerText(),/Dentro del área, centrado/);for(let i=0;i<14;i++)await p.keyboard.press('ArrowDown');assert.match(await p.locator('.gl').nth(1).innerText(),/Fuera del área, centrado/,'flechas');
+await f('.keep').fill('Salidas');await f('.fix').fill('Centros');await f('.msg').fill('Gran trabajo');await shot('editor');
+// salir sin guardar no pierde nada
+await p.click('[data-a=cancel]');await p.click('#toast button');await p.waitForTimeout(100);assert.equal(await f('.msg').inputValue(),'Gran trabajo');
+// la otra portera, en el mismo borrador
+await p.locator('.quien .chip',{hasText:'Vega Dos'}).click();assert.equal(await f('.msg').inputValue(),'');assert.equal(await p.locator('[data-f=cond]').inputValue(),'Viento','las condiciones son del partido');assert.match(await txt('.quien'),/con informe/);await p.locator('.quien .chip',{hasText:'Lucía Uno'}).click();
+await p.click('[data-a=save]');await p.waitForTimeout(300);assert.match(await p.evaluate(()=>location.hash),/^#informe-/);const inf=await p.evaluate(()=>location.hash);let d=(await db())[0],[u,v]=Object.values(d.players);if(!u.rep)[u,v]=[v,u];
+assert.equal((await db()).length,1);assert.equal(u.min,70,'minutos vacíos: los del partido');assert.equal(v.rep,undefined,'quien no tiene nada anotado se queda sin informe');assert.equal(v.min??null,null);assert.deepEqual(Object.keys(u.rep.a),['blo','sal']);assert.equal(u.rep.mom.length,1,'sin momentos en blanco');assert.equal(u.shots.length,2);
+const t=await txt('#view');for(const x of ['<b>Firme</b>','Balón a la espalda','Positivo','Minuto 41','Mal colocada','Gran trabajo','Viento','sobre 4','de 7 bien'])assert(t.includes(x),x);await shot('informe');
+// tras recargar sigue; está en la lista, en Mi equipo, en la ficha, en la sesión y en la liga
+await p.reload();await p.waitForTimeout(800);assert.match(await txt('#view h1'),/Informe de partido/);
+await go('#informes');assert.match(await txt('.head p'),/^1 de \d+ partidos con informe$/);assert.equal(await p.locator('.rk').count(),1);await shot('lista');
+await go('#equipos');assert.equal(await p.locator('.next a[href^="#informe-"]').count(),1);await go('#porteros');await p.locator('.gk',{hasText:'Lucía'}).click();await p.waitForTimeout(150);assert.equal(await p.locator('a.li[href^="#informe-"]').count(),1);assert.match(await txt('#view'),/Goles encajados\s*2/,'los goles del informe cuentan en su ficha');
+await p.locator('a.li[href^="#sesion-"]').first().click();await p.waitForTimeout(150);assert.equal(await p.locator('a.li[href^="#informe-"]').count(),1);assert.equal(await p.locator('.li[data-a=inf]').count(),1);await shot('sesion');
+await go('#liga');await p.waitForTimeout(300);assert.equal(await p.locator('.mc.me a[href^="#informe-"]').count(),1);
+// editar la carga de la sesión no toca el informe
+await go(inf);await p.click('.head a.b');await p.click('[data-a=edit-session]');await p.locator('select[data-f$=".rpe"]').first().selectOption('7');await p.click('[data-a=save]');await p.waitForTimeout(200);d=(await db())[0];assert.equal(Object.values(d.players).find(x=>x.rep).rep.msg,'Gran trabajo');
+// borrar el informe deja los goles y se puede deshacer
+await go(inf);await p.click('.head [data-a=inf]');await p.click('[data-a=delete]');await p.waitForTimeout(250);d=(await db())[0];assert(!Object.values(d.players).some(x=>x.rep));assert.equal(Object.values(d.players).find(x=>x.shots).shots.length,2);assert.equal(await p.locator('.rk').count(),0);await p.click('#toast button');await p.waitForTimeout(250);assert.equal(await p.locator('.rk').count(),1);
+// un amistoso propio también tiene su informe y su resultado se escribe ahí
+await go('#sesiones');await p.click('.head [data-a=new-session]');await p.click('[data-a=stype][data-v=m]');await p.fill('#f-rival','Amistoso FC');await p.click('[data-a=save]');await p.waitForTimeout(250);await p.locator('.li[data-a=inf]').last().click();await p.fill('#f-gf','2');await p.fill('#f-gc','1');await tap('nivel','sal',2);await p.click('[data-a=save]');await p.waitForTimeout(250);assert.match(await txt('.band'),/2 : 1/);
+await go('#informes');assert.equal(await p.locator('.rk').count(),2);assert.match(await txt('.ir>li >> nth=0'),/Amistoso FC/);await go('#equipos');assert.match(await txt('.next >> nth=0'),/Amistoso FC/);
+// el ejemplo trae informes, y un enlace que ya no existe lo dice
+await go('#ajustes');await p.click('#view [data-a=demo]');await p.waitForTimeout(300);await go('#informes');assert(await p.locator('.rk').count()>=1);await p.locator('.rk').first().click();await p.waitForTimeout(200);assert.match(await txt('#view'),/Momentos clave/);await shot('ejemplo');await go('#informe-no.existe');assert.match(await txt('#view'),/ya no está/);
+console.log('ERR',errs.join('\n')||'ninguno');await b.close();srv.close()})().catch(e=>{console.error(e);process.exit(1)});
