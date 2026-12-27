@@ -8,14 +8,20 @@ const PRECIO = 799, MONEDA = 'eur', VERSION = '2026-09-30.endive', TIPOS = ['car
 const DATOS = ['VENDEDOR', 'NIF', 'DIRECCION', 'CORREO'];
 const json = (o, status = 200) => Response.json(o, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 const no = (error, status = 400) => json({ ok: false, error }, status);
-const pruebas = env => /^[sr]k_test_/.test(env.STRIPE_SECRET_KEY || '');
-// Se abre la venta cuando hay clave y, si es la de verdad, también los datos del vendedor
-const activo = env => /^[sr]k_(test|live)_/.test(env.STRIPE_SECRET_KEY || '') && (pruebas(env) || DATOS.every(d => String(env[d] || '').trim()));
+const clave = env => String(env.STRIPE_SECRET_KEY || '').replace(/[\s"']/g, '');      // al pegarla se cuelan espacios, saltos de línea o comillas
+const pruebas = env => /^[sr]k_test_/.test(clave(env));
+// La venta se abre cuando hay clave y, si es la de verdad, también los datos del vendedor. Si está cerrada dice qué falta, nunca el valor de nada
+const falta = env => {
+  const c = clave(env); if (!c) return [Object.entries(env).some(([k, v]) => k !== 'STRIPE_SECRET_KEY' && (/stripe.*key/i.test(k) || typeof v === 'string' && /^\W*[sr]k_(test|live)_/.test(v))) ? 'clave-con-otro-nombre' : 'clave'];
+  if (!/^[sr]k_(test|live)_\w{10,}$/.test(c)) return [/^pk_/.test(c) ? 'clave-publicable' : 'clave-incorrecta'];
+  return pruebas(env) ? [] : DATOS.filter(d => !String(env[d] || '').trim());
+};
+const activo = env => !falta(env).length;
 
 async function stripe(env, metodo, ruta, datos) {
   const p = new URLSearchParams(), mete = (k, v) => v && typeof v === 'object' ? Object.entries(v).forEach(([x, y]) => mete(k ? `${k}[${x}]` : x, y)) : v != null && p.append(k, String(v)); mete('', datos || {});
   const get = metodo === 'GET', r = await fetch(`${env.STRIPE_API || 'https://api.stripe.com'}/v1/${ruta}${get && p.size ? '?' + p : ''}`, {
-    method: metodo, body: get ? undefined : p, headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'stripe-version': VERSION, ...(get ? {} : { 'content-type': 'application/x-www-form-urlencoded', 'idempotency-key': crypto.randomUUID() }) }
+    method: metodo, body: get ? undefined : p, headers: { authorization: `Bearer ${clave(env)}`, 'stripe-version': VERSION, ...(get ? {} : { 'content-type': 'application/x-www-form-urlencoded', 'idempotency-key': crypto.randomUUID() }) }
   });
   const o = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(o.error?.message || 'stripe'), { status: r.status, code: o.error?.code });
   return o;
@@ -66,12 +72,12 @@ async function porCodigo(req, env) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), via = req.method + ' ' + url.pathname; if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : no('ruta', 404);
-    if (via === 'GET /api/pago') return json(activo(env) ? { activo: true, precio: PRECIO, moneda: MONEDA, pruebas: pruebas(env), vendedor: Object.fromEntries(DATOS.map(d => [d.toLowerCase(), String(env[d] || '').trim()])) } : { activo: false });
+    if (via === 'GET /api/pago') return json(activo(env) ? { activo: true, precio: PRECIO, moneda: MONEDA, pruebas: pruebas(env), vendedor: Object.fromEntries(DATOS.map(d => [d.toLowerCase(), String(env[d] || '').trim()])) } : { activo: false, falta: falta(env) });
     if (!['POST /api/pago', 'GET /api/acceso', 'POST /api/acceso'].includes(via)) return no('ruta', 404);
     if (!activo(env)) return no('cerrado', 503);
     // Solo desde la propia página
     const o = req.headers.get('origin'); if (req.method === 'POST' && (o && o !== url.origin || !/^application\/json/.test(req.headers.get('content-type') || ''))) return no('origen', 403);
     try { return via === 'POST /api/pago' ? await comprar(req, env, url) : via === 'POST /api/acceso' ? await porCodigo(req, env) : await porSesion(env, url.searchParams.get('sesion') || ''); }
-    catch (e) { console.error('stripe', e.status || '', e.code || '', e.message); return e.status === 404 ? json({ ok: false, error: 'no' }) : no('stripe', 502); }
+    catch (e) { console.error('stripe', e.status || '', e.code || '', e.message); return e.status === 404 ? json({ ok: false, error: 'no' }) : json({ ok: false, error: 'stripe', ...(pruebas(env) ? { detalle: [e.status, e.code].filter(Boolean).join(' ') } : {}) }, 502); }
   }
 };
