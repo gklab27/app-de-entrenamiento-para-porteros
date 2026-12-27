@@ -864,7 +864,7 @@
     if (h.startsWith('ejemplo-')) return ['sesiones', () => vExample(id)];
     if (h.startsWith('informe-')) return ['informes', () => vReport(id)];
     if (h.startsWith('sesion-')) return ['sesiones', () => vSession(id)];
-    return { porteros: ['porteros', vKeepers], microciclo: ['microciclo', vMicro], sesiones: ['sesiones', vSessions], cargas: ['cargas', vLoads], evaluacion: ['evaluacion', vEvals], liga: ['liga', vLeague], informes: ['informes', vReports], equipos: ['equipos', vTeams], ajustes: ['ajustes', vSettings], ...(Pago.on ? { completa: ['ajustes', vFull], condiciones: ['ajustes', vTerms] } : {}) }[h] || ['inicio', vHome];
+    return { porteros: ['porteros', vKeepers], microciclo: ['microciclo', vMicro], sesiones: ['sesiones', vSessions], cargas: ['cargas', vLoads], evaluacion: ['evaluacion', vEvals], liga: ['liga', vLeague], informes: ['informes', vReports], equipos: ['equipos', vTeams], ajustes: ['ajustes', vSettings], ...(Pago.on ? { completa: ['ajustes', vFull] } : {}), ...(Pago.on && Pago.aqui ? { condiciones: ['ajustes', vTerms] } : {}) }[h] || ['inicio', vHome];
   }
   function render(toTop) {
     const v = $('view'), a = document.activeElement, fid = v.contains(a) ? a.id || null : null, key = v.contains(a) && !fid && a.dataset.a ? [a.dataset.a, a.dataset.v, a.dataset.i, a.dataset.id] : null; let s0, s1; try { s0 = a.selectionStart; s1 = a.selectionEnd; } catch { }

@@ -43,5 +43,5 @@ const falso=http.createServer((q,r)=>{let c='';q.on('data',d=>c+=d).on('end',()=
  const vieja=()=>p.evaluate(()=>{const a=JSON.parse(localStorage['gk-acceso']);a.t=0;localStorage['gk-acceso']=JSON.stringify(a)});caido=true;await vieja();await p.reload();await p.waitForTimeout(900);await ir('#ajustes');ok(/Tienes la versión completa/.test(await t()),'sin conexión se cierra');caido=false;
  [...compras.values()].at(-1).payment_intent.latest_charge.refunded=true;await p.reload();await p.waitForTimeout(900);await ir('#ajustes');ok(/3 de 2 porteros/.test(await t()),'devuelta y sigue abierta');await ir('#porteros');ok(await p.locator('a.gk').count()===3,'se pierden porteros');
  // En la web de siempre, sin la marca, todo abierto
- fs.writeFileSync(path.join(DIR,'index.html'),fs.readFileSync(path.join(R,'index.html')));const g=await nueva();ok(await g.evaluate(()=>!Pago.on&&Pago.full),'la web sin venta está limitada');
+ fs.writeFileSync(path.join(DIR,'index.html'),fs.readFileSync(path.join(R,'index.html')));const g=await nueva();ok(await g.evaluate(()=>!Pago.on&&Pago.full),'en localhost está limitada');
  console.log(pedidos.length+' cobros pedidos\nERR '+(errs.join('\n')||'ninguno'));await b.close();fs.rmSync(DIR,{recursive:true});srv.close();falso.close();otro.close()})().catch(e=>{console.log(errs.join('\n'));console.error(e);process.exit(1)});
