@@ -3,6 +3,7 @@
 - **GK LAB** (raíz): cuaderno para entrenadores de porteros. Los datos de la RFFM se renuevan con `python3 actualizar.py`.
   - Las ligas que no son de la RFFM las añade cada entrenador: `liga.js` entiende los partidos, resultados y clasificaciones que se pegan o se leen de un enlace.
   - Idiomas: español, inglés y francés. El texto español va en el código, dentro de `T('…')`, y su traducción en `idiomas/en.json` e `idiomas/fr.json`, con el español como clave. Al añadir un texto hay que traducirlo en los dos.
+  - Versión completa (7,99 €, un solo pago): `pago.js` tiene los límites de la gratuita y la compra; `servidor/pago.mjs`, el servidor que cobra con Stripe. Solo se activa en la web con venta. Cómo ponerla en marcha: `servidor/LEEME.md`.
   - Pruebas: `bash pruebas/todas.sh`
 - **Infantil A** (`infantil/`): partidos, resultados y clasificación de Primera Infantil, Grupo 9.
   - `infantil/sync.py` descarga los datos de rffm.es y `.github/workflows/infantil-rffm.yml` lo ejecuta solo. GitHub solo respeta el horario en la rama principal.

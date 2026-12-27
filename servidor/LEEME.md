@@ -1,0 +1,47 @@
+# Poner en marcha la venta de GK LAB
+
+La app cobra 7,99 € una sola vez con Stripe: tarjeta, Apple Pay, Google Pay y Bizum. Hasta completar estos pasos nadie paga y la app sigue abierta.
+
+GitHub Pages no permite vender desde su alojamiento, así que la web con venta va en Cloudflare, que sale de este mismo repositorio.
+
+**Nunca pongas en este repositorio, que es público, la clave de Stripe, el NIF ni la cuenta bancaria.**
+
+## 1. Stripe
+
+1. Crea la cuenta en stripe.com con país España y completa tus datos. Stripe pide el documento de identidad y la actividad (autónomo o empresa).
+2. En los ajustes de cobros (payouts), añade el IBAN donde quieres recibir el dinero. El titular tiene que coincidir con el de la cuenta de Stripe.
+3. En los métodos de pago, activa tarjetas, Apple Pay, Google Pay y Bizum. Bizum necesita una aprobación de Stripe; mientras llega, los demás funcionan.
+4. En los datos públicos de la empresa, pon el nombre GK LAB y un correo de contacto. Salen en el recibo.
+
+## 2. Cloudflare
+
+1. Crea la cuenta en cloudflare.com y entra en **Workers & Pages**.
+2. **Create application**, conecta GitHub y elige este repositorio. El nombre tiene que ser `gklab`. Deja vacía la orden de compilación (build) y no toques la de publicación (`npx wrangler deploy`).
+3. En las opciones de compilación, excluye `madrid/*` e `infantil/*` de las rutas vigiladas: así no se publica otra vez cada vez que cambian esos datos.
+4. En **Settings → Variables and Secrets** añade:
+
+| Nombre | Tipo | Valor |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | Secret | Clave secreta de Stripe. Primero la de prueba (`sk_test_…`) y, cuando todo funcione, la real (`sk_live_…`) |
+| `VENDEDOR` | Text | Nombre completo o razón social |
+| `NIF` | Text | NIF de quien vende |
+| `DIRECCION` | Text | Dirección completa |
+| `CORREO` | Text | Correo de atención a compradores |
+
+La ley obliga a enseñar los cuatro datos del vendedor. Con la clave real, la venta no se abre hasta que estén todos.
+
+## 3. Probar
+
+Con la clave de prueba la página dice «Modo de prueba». La tarjeta `4242 4242 4242 4242`, con cualquier fecha futura y CVC, simula un pago. Stripe no manda recibos en este modo.
+
+## 4. Cerrar las otras copias
+
+Pon la dirección de la web con venta en `SITIO`, al principio de `pago.js`, y publica. La web de GitHub Pages y la de claude.ai pasan a la versión gratuita y mandan a comprar a la nueva. Quien ya tenía un cuaderno lo conserva y se lo puede llevar con la copia de seguridad.
+
+## Cómo funciona
+
+- El comprador escribe su nombre completo y su correo, y paga en la página de Stripe. Esos datos y el código de acceso quedan en el pago, en el panel de Stripe.
+- El código llega con el recibo. Con él y el correo se activa en otros dispositivos.
+- Al devolver un pago entero desde Stripe, el acceso se cierra solo: la app lo comprueba una vez por semana.
+- El precio está en `servidor/pago.mjs` (`PRECIO`, en céntimos) y los límites de la gratuita en `pago.js` (`LIM`).
+- La app se ejecuta en el navegador y su código es público: los límites frenan a la gente normal, no a alguien con conocimientos técnicos que quiera saltárselos.

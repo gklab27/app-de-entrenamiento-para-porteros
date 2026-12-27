@@ -14,3 +14,8 @@ video/a/
 video/fr/
 video/*.wav
 video/*.mp4
+
+# La genera publicar.mjs
+publica/
+.wrangler/
+.dev.vars*

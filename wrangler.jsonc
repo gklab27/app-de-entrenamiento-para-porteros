@@ -1,0 +1,10 @@
+// Web de GK LAB con venta, en Cloudflare Workers. Las claves y los datos del vendedor se ponen en el panel, nunca aquí
+{
+  "name": "gklab",
+  "main": "servidor/pago.mjs",
+  "compatibility_date": "2026-12-01",
+  "keep_vars": true,
+  "build": { "command": "node publicar.mjs" },
+  "assets": { "directory": "./publica", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "observability": { "enabled": true }
+}

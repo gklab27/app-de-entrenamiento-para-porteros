@@ -6,5 +6,6 @@ t liga N=l W=1280 node liga.js; t liga-movil N=lm W=390 node liga.js; t escudos 
 t recorrido node recorrido.js; t recorrido-movil MOVIL=1 node recorrido.js; t otros node otros.js; t paleta node paleta.js; wait
 t detalles node detalles.js; t web node web.js; t basico node base.js; t resultados python3 resultados.py; t ejemplos node ejemplos.js; wait
 t informe N=if W=1280 node informe.js; t informe-movil N=ifm W=390 node informe.js; t propia N=pr W=1280 node propia.js; t propia-movil N=prm W=390 node propia.js; wait
+t compra N=pg W=1280 node pago.js; t compra-movil N=pgm W=390 node pago.js; wait
 t leer node leer.js; t ingles L=en W=1280 node idiomas.js; t ingles-movil L=en W=390 node idiomas.js; t frances L=fr W=1280 node idiomas.js; t frances-movil L=fr W=390 node idiomas.js; wait
 mal=0; for f in "$O"/*.fin; do n=$(basename "$f" .fin); if [ "$(cat "$f")" = 0 ] && grep -qE "^ERR ninguno|^sin errores|fallos: ninguno|cuadran con" "$O/$n"; then echo "bien  $n"; else echo "MAL   $n"; tail -n 8 "$O/$n"; mal=1; fi; done; rm -r "$O"; exit $mal
