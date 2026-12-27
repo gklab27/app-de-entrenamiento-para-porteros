@@ -1,21 +1,33 @@
-{"skill": "f578aba9.3fa0a344", "harness": "1.1", 
-  "name": "Resultados Infantil Grupo 9",
-  "prompt": "Crea un widget de varios tamaños donde se muestren los resultados recientes del Madrid CFF A (Primera Infantil, Grupo 9). Toma los datos de referencia de mi app Marcador Madrid",
-  "look": {
-    "level": 3,
-    "style": "Medio campo",
-    "idea": "How the last match ended, and the ones before",
-    "hero": "The last score, each team's goals in its half of the pitch",
-    "archetype": "board",
-    "palette": "pitch green, white ink",
-    "type": "default, goals 34 and 48 bold, rows 15"
+{
+ "skill": "f578aba9.de7725f2",
+ "harness": "1.1",
+ "name": "Resultados Infantil Grupo 9",
+ "prompt": "Crea un widget de varios tamaños donde se muestren los resultados recientes del Madrid CFF A (Primera Infantil, Grupo 9). Toma los datos de referencia de mi app Marcador Madrid. Utiliza el diseño de la app Marcador Madrid. Para el pequeño usa solo escudo y resultado",
+ "look": {
+  "level": 3,
+  "style": "Tarjeta de partido",
+  "idea": "How the last match ended, and the ones before",
+  "hero": "The last score between the 2 crests",
+  "archetype": "board",
+  "palette": "the app's: white or night blue, crest tones, green, amber and red boxes",
+  "type": "default, score 48 bold condensed, rows 13"
+ },
+ "hosts": [
+  "gklab27.github.io"
+ ],
+ "location": false,
+ "settings": [],
+ "connector": null,
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 60
   },
-  "hosts": ["gklab27.github.io"],
-  "location": false,
-  "settings": [],
-  "connector": null,
-  "updates": [
-    { "kind": "poll", "origin": "inferred", "minutes": 60 },
-    { "kind": "clock", "origin": "inferred", "every": 1440 }
-  ]
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 1440
+  }
+ ]
 }
