@@ -1,0 +1,33 @@
+{
+ "skill": "f578aba9.267f9b0e",
+ "harness": "1.1",
+ "name": "Próximos partidos Grupo 9",
+ "prompt": "Crea un widget de varios tamaños donde se muestren los próximos partidos del Madrid CFF A (Primera Infantil, Grupo 9). Toma los datos de referencia de mi app Marcador Madrid y utiliza su diseño, lo mismo que el widget de resultados recientes. Para el pequeño usa solo los escudos y cuándo se juega",
+ "look": {
+  "level": 3,
+  "style": "Tarjeta VS",
+  "idea": "Who, when and where the next match is",
+  "hero": "The next match's day between the 2 crests",
+  "archetype": "board",
+  "palette": "the app's: white or night blue, crest tones, red and gray bars",
+  "type": "default, day 28 and hour 34 bold condensed, rows 13"
+ },
+ "hosts": [
+  "gklab27.github.io"
+ ],
+ "location": false,
+ "settings": [],
+ "connector": null,
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 60
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 1440
+  }
+ ]
+}
