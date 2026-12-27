@@ -15,7 +15,7 @@ const Pago = (() => {
     let r; try { r = await fetch('/api/' + ruta, datos ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(datos) } : { cache: 'no-store' }); return await r.json(); }
     catch { return { ok: false, error: r && r.status < 500 ? 'stripe' : 'red' }; }
   };
-  const entra = r => { acc = { correo: r.correo, codigo: r.codigo, t: Date.now(), ...(r.mio ? { mio: true } : {}) }; pon('gk-descuento', null); pon('gk-acceso', acc); pon('gk-compra', null); };
+  const entra = r => { acc = { correo: r.correo, codigo: r.codigo, t: Date.now(), ...(r.mio ? { mio: true } : {}) }; pon('gk-descuento', null); pon('gk-acceso', acc); pon('gk-compra', null); P.alEntrar?.(); };
   const P = {
     SITIO, aqui, f: { nombre: '', correo: '', acepto: false, codigo: '', descuento: '' }, rebaja: null, error: '', busy: '', aviso: '',
     get on() { return aqui || !!SITIO && location.origin !== SITIO && location.hostname !== 'localhost'; }, get full() { return !P.on || !!acc; }, get acc() { return acc; }, get info() { return info || {}; },

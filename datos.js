@@ -70,17 +70,26 @@ function localize() {
 }
 
 // Datos ficticios. Solo viven en memoria mientras se explora el ejemplo; nunca se guardan.
+// Clubes inventados. El primero es el del entrenador del ejemplo
+const LIGA = ['C.D. Ribera Norte', 'Atlético Valdemar', 'U.D. Miralba', 'C.F. Torrealta', 'S.D. Costaluz', 'E.F. Albariza', 'C.D. Pinaclara', 'U.D. Montenegral', 'C.F. Fuenteclara', 'C.D. Robledal'];
 function demoData(today, add) {
   let seed = 11;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
   const teams = {
-    e1: { name: 'Cadete A', club: T('Club de ejemplo'), colors: ['#b3122a', '#ffffff'], season: T('Ejemplo'), comp: { id: 'f11-preferente-cadete', name: 'Preferente Cadete', type: 'Fútbol 11', cat: 'Cadete' }, group: { id: 'g3', name: 'Grupo 3' } },
+    e1: { name: 'Cadete A', club: LIGA[0], rffm: LIGA[0], colors: ['#0f8a5b', '#ffffff'], season: T('Ejemplo'), comp: { id: 'otra', name: T('Liga Cadete de ejemplo'), type: 'Fútbol 11', cat: 'Cadete' }, group: { id: 'propia', name: 'Grupo 3' } },
     e2: { name: 'Juvenil B', club: T('Segundo club de ejemplo'), colors: ['#1d4fa3', '#f2c230'], season: T('Ejemplo'), comp: { id: 'f11-primera-juvenil', name: 'Primera Juvenil', type: 'Fútbol 11', cat: 'Juvenil' }, group: { id: 'g7', name: 'Grupo 7' } }
   };
   const K = [['k1', 'Adrián Solís Vega', 'e1', 1, 2011, 178, 6.6], ['k2', 'Hugo Peral Domínguez', 'e1', 13, 2012, 171, 5.7], ['k3', 'Iker Santamaría Gil', 'e2', 1, 2009, 185, 7.2], ['k4', 'Nora Cifuentes Pardo', 'e2', 25, 2010, 174, 6.9], ['k5', 'Leo Barrientos Cano', 'e1', 30, 2012, 168, 5.2]];
   const keepers = {}, sessions = {}, evals = {};
   K.forEach(([id, name, teamId, num, y, height], i) => keepers[id] = { name, teamId, num, birth: `${y}-0${i + 2}-1${i}`, height, span: height + ri(1, 6), foot: i === 3 ? 'Zurdo' : 'Diestro', avail: i === 4 ? 'rec' : 'ok', notes: '' });
   const dow = (new Date(today + 'T12:00').getDay() + 6) % 7, monday = add(today, -dow);
+  // La liga del primer equipo es inventada entera: diez clubes a doble vuelta, con las cuatro últimas jornadas por jugar. No es de la RFFM a propósito,
+  // para que el ejemplo enseñe cómo queda con cualquier otra federación
+  let sl = 5; const rl = n => (sl = (sl * 16807) % 2147483647) % n, N = LIGA.length, own = teams.e1.own = { url: '', games: [], table: [] }, mios = {};
+  for (let r = 0; r < 2 * (N - 1); r++) for (let i = 0; i < N / 2; i++) {
+    const q = r % (N - 1), p = i ? 1 + (q + i - 1) % (N - 1) : 0, s = 1 + (q + N - 2 - i) % (N - 1), casa = (i ? i % 2 : q % 2) ^ (r >= N - 1), g = { j: String(r + 1), d: add(monday, (r - 13) * 7 + 5), h: ['09:30', '11:00', '12:30', '16:00', '10:15'][i], a: LIGA[casa ? p : s], b: LIGA[casa ? s : p], x: null, y: null, f: '' };
+    if (g.d < today) { g.x = [0, 1, 1, 2, 2, 3, 4][rl(7)]; g.y = [0, 0, 1, 1, 2, 3][rl(6)]; } own.games.push(g); if (!i) { g.h = '11:00'; mios[r - 13] = g; }
+  }
   let n = 0;
   for (let w = -9; w <= 0; w++) for (const tid of ['e1', 'e2']) {
     const days = tid === 'e1' ? [0, 2, 3, 5] : [1, 3, 4, 6];
@@ -96,10 +105,11 @@ function demoData(today, add) {
           if (m && i === 0) { p.shots = []; for (let q = ri(3, 8); q--;) { const z = [6, 8, 7, 4, 3, 5, 0, 2, 6][ri(0, 8)]; p.shots.push({ z, r: rnd() < .24 ? 'g' : 'p' }); } }
         }
       });
-      const gc = Object.values(players).reduce((a, p) => a + (p.shots || []).filter(s => s.r === 'g').length, 0);
+      const gc = Object.values(players).reduce((a, p) => a + (p.shots || []).filter(s => s.r === 'g').length, 0), L = m && tid === 'e1' ? mios[w] : null;
       sessions['s' + (++n)] = m
-        ? { type: 'm', title: T('Jornada {0}', w + 14), date, time: '11:00', dur: 80, teamId: tid, md: 'MD', rpeT: 7, rival: T('Rival de ejemplo {0}', w + 12), venue: w % 2 ? 'Visitante' : 'Local', gf: done ? ri(0, 4) : null, gc: done ? gc : null, tags: [], ex: [], files: [], players, notes: '' }
+        ? { type: 'm', title: T('Jornada {0}', w + 14), date, time: '11:00', dur: 80, teamId: tid, md: 'MD', rpeT: 7, rival: L ? L.a === LIGA[0] ? L.b : L.a : T('Rival de ejemplo {0}', w + 12), venue: L ? L.a === LIGA[0] ? 'Local' : 'Visitante' : w % 2 ? 'Visitante' : 'Local', gf: done ? ri(0, 4) : null, gc: done ? gc : null, tags: [], ex: [], files: [], players, notes: '' }
         : { type: 't', title: M.n, date, time: tid === 'e1' ? '18:30' : '20:00', dur: M.dur, teamId: tid, md: ['MD-5', 'MD-3', 'MD-2'][j], rpeT: M.rpeT, tags: M.tags.slice(), ex: M.ex.map(e => ({ ...e })), files: [], players, notes: '' };
+      if (L && done) { const x = sessions['s' + n]; [L.x, L.y] = L.a === LIGA[0] ? [x.gf, x.gc] : [x.gc, x.gf]; }
     });
   }
   K.forEach(([kid, , , , , , base], i) => [-56, -21].forEach((d, v) => {
@@ -108,8 +118,9 @@ function demoData(today, add) {
     BLOCKS.forEach((b, bi) => b.items.forEach(([c]) => scores[c] = Math.max(2, Math.min(10, Math.round(base + v * .5 + ((bi + i) % 3 - 1) * .8 + rnd() * 2 - 1)))));
     evals[kid + v] = { keeperId: kid, date: add(today, d + i), context: v ? 'Seguimiento' : 'Inicial', scores, strong: T('Buena posición de base y manos firmes en el blocaje frontal.'), improve: T('Decidir antes en los centros al segundo palo.'), goal: v ? T('Atacar el balón aéreo en el punto más alto.') : '' };
   }));
-  // Informe de los dos últimos partidos de cada equipo. Los goles son los que ya se habían anotado arriba
-  for (const tid of ['e1', 'e2']) Object.values(sessions).filter(s => s.type === 'm' && s.teamId === tid && s.date < today).slice(-2).forEach((s, v) => {
+  // Informe de los tres últimos partidos de cada equipo. Los goles son los que ya se habían anotado arriba
+  for (const tid of ['e1', 'e2']) Object.values(sessions).filter(s => s.type === 'm' && s.teamId === tid && s.date < today).slice(-3).forEach((s, i) => {
+    const v = i % 2;
     const p = Object.values(s.players).find(p => p.st === 'p' && p.shots); if (!p) return;
     s.cond = [T('Campo mojado y viento de cara en la primera parte. Rival muy directo.'), T('Césped artificial, sol de frente en la segunda parte.')][v];
     p.rep = {

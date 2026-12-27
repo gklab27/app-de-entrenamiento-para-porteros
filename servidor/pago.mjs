@@ -1,9 +1,12 @@
 // Servidor de pagos de GK LAB (Cloudflare Workers). Crea el cobro en Stripe y comprueba quién ha pagado.
-// No guarda nada: las compras viven en Stripe. Los datos de la tarjeta y la cuenta donde se cobra no pasan nunca por aquí.
+// Las compras viven en Stripe. Los datos de la tarjeta y la cuenta donde se cobra no pasan nunca por aquí.
+// La copia automática del cuaderno está en nube.mjs; aquí solo se comprueba que quien la pide ha comprado.
 //
 // Se configura en el panel de Cloudflare, nunca en el código:
 //   STRIPE_SECRET_KEY  (secreto) clave secreta o restringida de Stripe
 //   VENDEDOR, NIF, DIRECCION, CORREO  (texto) datos del vendedor, que la ley obliga a enseñar a quien compra
+import { CUERPO } from './nube.mjs';
+export { Cuaderno } from './nube.mjs';
 const PRECIO = 799, MONEDA = 'eur', VERSION = '2026-09-30.endive', TIPOS = ['card', 'bizum'];      // con «card» van también Apple Pay y Google Pay
 // Oferta con código. Al llegar la hora de «hasta» deja de valer sola y todo vuelve a PRECIO
 const PROMO = { codigo: 'GKLAB27', precio: 399, hasta: Date.parse('2027-01-04T00:00:00+01:00') };
@@ -36,6 +39,7 @@ const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const nuevoCodigo = () => 'GK-' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => ABC[b % 32]).join('').replace(/(.{4})(?=.)/g, '$1-');
 const limpia = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^GK(?=.{12}$)/, '');
 const correoDe = c => { const s = String(c || '').trim().toLowerCase(); return s.length <= 254 && /^[^\s@<>()",;:\\]+@[^\s@.<>()",;:\\]+(\.[^\s@.<>()",;:\\]+)+$/.test(s) ? s : ''; };
+const ajeno = (req, url) => { const o = req.headers.get('origin'); return !!o && o !== url.origin || !/^application\/json/.test(req.headers.get('content-type') || ''); };
 const nombreDe = n => { const s = String(n || '').replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim(); return s.length <= 100 && /^\p{L}\S* .*\p{L}/u.test(s) ? s : ''; };
 
 const CON = ['payment_intent.latest_charge'];
@@ -77,14 +81,43 @@ async function porCodigo(req, env) {
   const s = (l.data || []).find(s => limpia(s.metadata?.codigo) === codigo), e = s ? estado(s) : 'no'; return e === 'pagado' ? json(acceso(s)) : json({ ok: false, error: e });
 }
 
+// ───────── Copia del cuaderno
+// El dispositivo se identifica con un «pase» que sale de su código de compra; con el pase no se puede averiguar el código ni descifrar nada.
+// Las cabeceras llevan «auth» en el nombre para que Cloudflare las tape en sus registros
+const huella = async x => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const DUENO = 'd865e599048bebf67e69062ef21060f1a9abb33ecff3fd245fb39f1e2ea67995';      // huella del pase del dueño, que no pasa por Stripe
+async function compraDe(env, correo, pase) {
+  if (await huella('gk-dueno:' + pase) === DUENO) return 'pagado'; if (!correo) return 'no';
+  const l = await stripe(env, 'GET', 'checkout/sessions', { limit: 100, status: 'complete', customer_details: { email: correo }, expand: CON.map(c => 'data.' + c) });
+  for (const s of l.data || []) if (s.metadata?.app === 'gk-lab' && await huella('gk-nube:' + limpia(s.metadata.codigo)) === pase) return estado(s);
+  return 'no';
+}
+async function cuaderno(req, env, op) {
+  const pase = req.headers.get('x-gk-auth-pase') || ''; let correo = ''; try { correo = correoDe(decodeURIComponent(req.headers.get('x-gk-auth-correo') || '')); } catch { }
+  if (!/^[0-9a-f]{64}$/.test(pase)) return no('codigo'); if (!env.CUADERNO) return no('cerrado', 503);
+  if (+req.headers.get('content-length') > CUERPO) return no('grande', 413); const cuerpo = await req.arrayBuffer(); if (cuerpo.byteLength > CUERPO) return no('grande', 413);
+  // Los datos se guardan en la Unión Europea. En las pruebas, fuera de Cloudflare, no hay regiones
+  const casa = env.SIN_REGION ? env.CUADERNO : env.CUADERNO.jurisdiction('eu'), hilo = casa.get(casa.idFromName(pase));
+  const pide = (op, compra) => hilo.fetch('https://cuaderno/' + op, { method: 'POST', body: op === 'junta' ? cuerpo : undefined, headers: compra ? { 'x-gk-compra': compra } : {} });
+  // Los datos van y vienen sin abrirlos aquí, que pueden ser grandes
+  const pasa = x => new Response(x.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  let r = await pide(op); if (r.status !== 409) return pasa(r); r = await r.json();
+  // Primera vez, o hace una semana que no se comprueba la compra. Si Stripe no contesta, a quien ya estaba comprobado se le da un mes
+  let e; try { e = await compraDe(env, correo, pase); } catch (x) { console.error('cuaderno', x.status || '', x.message); if (Date.now() - r.compra > 30 * 864e5) return no('stripe', 502); return pasa(await pide(op, 'luego')); }
+  if (e !== 'pagado') { if (r.compra && e !== 'pendiente') await pide('baja'); return json({ ok: false, error: e }); }
+  return pasa(await pide(op, 'pagado'));
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), via = req.method + ' ' + url.pathname; if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : no('ruta', 404);
     if (via === 'GET /api/pago') return json(activo(env) ? { activo: true, precio: PRECIO, moneda: MONEDA, promo: promo() ? PROMO.hasta : null, pruebas: pruebas(env), vendedor: Object.fromEntries(DATOS.map(d => [d.toLowerCase(), String(env[d] || '').trim()])) } : { activo: false, falta: falta(env) });
+    const nube = /^POST \/api\/cuaderno\/(estado|activa|junta|borra)$/.exec(via);
+    if (nube) { if (ajeno(req, url)) return no('origen', 403); try { return await cuaderno(req, env, nube[1]); } catch (e) { console.error('cuaderno', e.message); return no('nube', 500); } }
     if (!['POST /api/descuento', 'POST /api/pago', 'GET /api/acceso', 'POST /api/acceso'].includes(via)) return no('ruta', 404);
     if (!activo(env)) return no('cerrado', 503);
     // Solo desde la propia página
-    const o = req.headers.get('origin'); if (req.method === 'POST' && (o && o !== url.origin || !/^application\/json/.test(req.headers.get('content-type') || ''))) return no('origen', 403);
+    if (req.method === 'POST' && ajeno(req, url)) return no('origen', 403);
     if (via === 'POST /api/descuento') { const b = await req.json().catch(() => null); return rebaja(b?.codigo) ? json({ ok: true, codigo: PROMO.codigo, precio: PROMO.precio }) : json({ ok: false, error: 'descuento' }); }
     try { return via === 'POST /api/pago' ? await comprar(req, env, url) : via === 'POST /api/acceso' ? await porCodigo(req, env) : await porSesion(env, url.searchParams.get('sesion') || ''); }
     catch (e) { console.error('stripe', e.status || '', e.code || '', e.message); return e.status === 404 ? json({ ok: false, error: 'no' }) : json({ ok: false, error: 'stripe', ...(pruebas(env) ? { detalle: [e.status, e.code].filter(Boolean).join(' ') } : {}) }, 502); }

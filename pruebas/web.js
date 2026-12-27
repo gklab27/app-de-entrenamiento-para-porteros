@@ -1,7 +1,7 @@
 // Versión web: sin simular el almacén, con IndexedDB real y servida bajo una subruta como en GitHub Pages
 const {chromium}=require('playwright'),http=require('http'),fs=require('fs'),path=require('path'),assert=require('assert');
 const root=path.join(__dirname,'..'),S=path.join(__dirname,'capturas')+path.sep,PORT=+process.env.PORT||8123,SUB='/app-de-entrenamiento-para-porteros/',URL_='http://localhost:'+PORT+SUB;
-const T={'.html':'text/html','.css':'text/css','.js':'text/javascript','.json':'application/json','.webp':'image/webp','.png':'image/png','.webmanifest':'application/manifest+json'};
+const T={'.html':'text/html','.css':'text/css','.js':'text/javascript','.json':'application/json','.webp':'image/webp','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png','.webmanifest':'application/manifest+json'};
 const srv=http.createServer((q,r)=>{let u=decodeURIComponent(q.url.split('?')[0]);if(!u.startsWith(SUB)){r.writeHead(404);return r.end()}u=u.slice(SUB.length)||'index.html';fs.readFile(path.join(root,u),(e,b)=>{r.writeHead(e?404:200,{'content-type':T[path.extname(u)]||'application/octet-stream'});r.end(b)})}).listen(PORT);
 (async()=>{const b=await chromium.launch(),errs=[],out=new Set();
  const page=async(c)=>{const p=await c.newPage();p.setDefaultTimeout(8000);p.on('pageerror',e=>errs.push(e.stack));p.on('console',m=>m.type()==='error'&&!/fonts\./.test(m.text()+m.location().url)&&errs.push(m.text()+m.location().url));p.on('response',r=>r.status()>=400&&errs.push(r.status()+' '+r.url()));p.on('request',r=>{const h=new URL(r.url()).host;if(/^http/.test(r.url())&&h!=='localhost:'+PORT)out.add(r.method()+' '+h)});await p.goto(URL_);await p.waitForSelector('#view h1');return p};

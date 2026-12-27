@@ -9,9 +9,10 @@
   // El nombre interno «app-para-edp» no se cambia: es donde los entrenadores ya tienen guardado su cuaderno
   let idb, asked;
   const read = store => idb.transaction(store).objectStore(store);
+  let avisa = () => { };      // la copia automática (nube.js) se entera así de que el entrenador ha guardado algo
   const write = (store, fn, tell) => new Promise((ok, no) => {
     const t = idb.transaction(store, 'readwrite'); fn(t.objectStore(store));
-    t.oncomplete = () => { chan?.postMessage(tell); ok(); }; t.onerror = t.onabort = () => no(fail(t.error));
+    t.oncomplete = () => { chan?.postMessage(tell); if (store === 'docs') avisa(); ok(); }; t.onerror = t.onabort = () => no(fail(t.error));
   }).catch(e => { throw e.code === 'quota_exceeded' ? e : fail(e); });
   // Pide al navegador que no borre estos datos por falta de espacio. Solo tras el primer guardado
   const keep = () => { if (!asked) { asked = 1; navigator.storage?.persist?.().catch(() => { }); } };
@@ -43,10 +44,26 @@
     }
   };
   const downloads = { async save({ filename, data }) { const u = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])), a = Object.assign(document.createElement('a'), { href: u, download: filename }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4); } };
+  // Lo que necesita nube.js: leer el cuaderno entero y cambiarlo de una vez. «nube/base» es lo último que se sabe que hay en la copia; va en el
+  // mismo almacén que el cuaderno para que, si el navegador lo borra, se pierdan a la vez y no parezca que el entrenador lo ha borrado todo
+  const RAIZ = 'data/users/local/lists/', BASE = 'nube/base';
+  const todo = async s => { const [k, v] = await Promise.all([done(s.getAllKeys(under(RAIZ.slice(0, -1)))), done(s.getAll(under(RAIZ.slice(0, -1))))]); return new Map(k.map((x, i) => [x.slice(RAIZ.length), v[i]])); };
+  const almacen = {
+    al: f => { avisa = f; },
+    async lee() { await ready; const s = read('docs'), [docs, base] = await Promise.all([todo(s), done(s.get(BASE))]); return { docs, base }; },
+    // «fn» recibe lo que hay en ese instante y dice qué poner y qué quitar. Todo o nada, en una sola transacción
+    async cambia(fn) {
+      await ready; const t = idb.transaction('docs', 'readwrite'), s = t.objectStore('docs'), fin = new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(fail(t.error)); }), listas = new Set();
+      try { const [docs, base] = await Promise.all([todo(s), done(s.get(BASE))]), r = fn(docs, base); for (const [p, d] of r.pon || []) { s.put(d, RAIZ + p); listas.add(p.split('/')[0]); } for (const p of r.quita || []) { s.delete(RAIZ + p); listas.add(p.split('/')[0]); } r.base ? s.put(r.base, BASE) : s.delete(BASE); }
+      catch (e) { try { t.abort(); } catch { } fin.catch(() => { }); throw e; }
+      await fin; for (const l of listas) { chan?.postMessage(RAIZ + l); subs.get(RAIZ + l)?.(); }
+    }
+  };
   const parts = { db, assets, downloads, user: { id: async () => 'local' } };
 
   window.claude = { use: async n => { if (n !== 'downloads') await ready; return parts[n] || null; } };
   window.EDP_WEB = {
+    almacen,
     url: i => { if (!urls.has(i) && files.has(i)) urls.set(i, URL.createObjectURL(files.get(i).blob)); return urls.get(i) || ''; },
     ios: (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !navigator.standalone
   };

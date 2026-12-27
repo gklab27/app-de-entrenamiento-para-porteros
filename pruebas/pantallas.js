@@ -1,0 +1,16 @@
+// Rehace las capturas del inicio de venta (pantallas/) a partir del ejemplo de la app, en los tres idiomas. Se ejecuta a mano cuando cambia el diseño: node pruebas/pantallas.js
+const {srv,mock,chromium}=require('./base.js'),fs=require('fs'),path=require('path'),{execFileSync}=require('child_process'),O=path.join(__dirname,'../pantallas/'),TMP=fs.mkdtempSync(path.join(require('os').tmpdir(),'gk-')),U='http://localhost:'+(process.env.PORT||8123)+'/';
+const SOLO=process.env.SOLO;
+(async()=>{const b=await chromium.launch();fs.mkdirSync(O,{recursive:true});await Promise.all(['es','en','fr'].map(async l=>{
+ const c=await b.newContext({viewport:{width:390,height:760},deviceScaleFactor:2,locale:'es-ES'});await c.addInitScript(mock);await c.addInitScript(l=>localStorage.setItem('gk-idioma',l),l);const p=await c.newPage();p.on('pageerror',e=>console.log(l,e.message));
+ await p.clock.setFixedTime(new Date('2026-12-27T19:00:00+01:00'));await p.goto(U);await p.waitForSelector('[data-a=demo]');await p.waitForTimeout(700);await p.click('[data-a=demo]');await p.waitForTimeout(400);await p.evaluate(()=>location.hash='#ajustes');await p.fill('#yo',{es:'Álex',en:'Alex',fr:'Alex'}[l]);await p.press('#yo','Tab');await p.evaluate(()=>location.hash='#inicio');await p.mouse.move(2,2);await p.waitForTimeout(400);
+ // La barra del ejemplo no sale: quien compra no la ve
+ await p.addStyleTag({content:'#bar,#toast{display:none!important}'});
+ const ir=async h=>{await p.evaluate(h=>location.hash=h,h);await p.waitForTimeout(350)};
+ const foto=async(n,h,arriba)=>{if(SOLO&&!SOLO.split(',').includes(n))return;await p.setViewportSize({width:390,height:h});await p.waitForTimeout(150);await p.evaluate(s=>{const m=document.getElementById('main');m.scrollTop=0;if(s){const e=eval(s);m.scrollTop=e.getBoundingClientRect().top-m.getBoundingClientRect().top-14}},arriba||'');await p.waitForTimeout(250);await p.screenshot({path:TMP+`/${l}-${n}.png`});await p.setViewportSize({width:390,height:760})};
+ await foto('inicio',760);const sinbarra=await p.addStyleTag({content:'.rail{display:none!important}'});
+ await ir('#microciclo');await foto('microciclo',450,"document.querySelector('.micro').closest('.sec')");await ir('#ejemplo-1');await foto('sesiones',450);await ir('#cargas');await foto('cargas',450,"document.querySelector('.loads')");await ir('#portero-k1');await foto('evaluacion',450,"document.querySelector('.blocks').closest('.sec')");
+ await ir('#informes');for(const h of await p.locator('#view a[href^="#informe-"]').evaluateAll(l=>l.map(a=>a.getAttribute('href')))){await ir(h);if(await p.locator('.gl').count())break}
+ await foto('informe',450,"document.querySelector('.gl')");await ir('#liga');await p.click('[data-a=lg-tab][data-v=tab]');await p.waitForTimeout(250);await foto('liga',450,"document.querySelector('.std').closest('.sec')");
+ await c.close()}));await b.close();srv.close();
+ execFileSync('python3',['-c',`import sys,glob,os\nfrom PIL import Image\nfor f in glob.glob(sys.argv[1]+'/*.png'):\n  Image.open(f).convert('RGB').save(os.path.join(sys.argv[2],os.path.basename(f)[:-4]+'.webp'),quality=84,method=6)`,TMP,O]);fs.rmSync(TMP,{recursive:true});console.log(fs.readdirSync(O).length,'capturas')})();

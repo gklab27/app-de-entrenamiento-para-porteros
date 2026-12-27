@@ -3,8 +3,10 @@
 - **GK LAB** (raíz): cuaderno para entrenadores de porteros. Los datos de la RFFM se renuevan con `python3 actualizar.py`.
   - Las ligas que no son de la RFFM las añade cada entrenador: `liga.js` entiende los partidos, resultados y clasificaciones que se pegan o se leen de un enlace.
   - Idiomas: español, inglés y francés. El texto español va en el código, dentro de `T('…')`, y su traducción en `idiomas/en.json` e `idiomas/fr.json`, con el español como clave. Al añadir un texto hay que traducirlo en los dos.
-  - Versión completa (7,99 €, un solo pago): sin comprarla solo se abren el inicio, la página de compra, las condiciones y Ajustes. `pago.js` lleva la compra y el código de acceso; `servidor/pago.mjs`, el servidor que cobra con Stripe. En `localhost` la app está abierta entera. Cómo ponerla en marcha: `servidor/LEEME.md`.
-  - Pruebas: `bash pruebas/todas.sh`
+  - Versión completa (7,99 €, un solo pago): sin comprarla solo se abren el inicio, el ejemplo con datos inventados, la página de compra, las condiciones y Ajustes. `pago.js` lleva la compra y el código de acceso; `servidor/pago.mjs`, el servidor que cobra con Stripe. En `localhost` la app está abierta entera. Cómo ponerla en marcha: `servidor/LEEME.md`.
+  - Copia automática del cuaderno, cifrada: `nube.js` en la app y `servidor/nube.mjs` en Cloudflare. Uso sin conexión: `sw.js`. Las dos cosas funcionan solo en la web con venta y con la compra hecha.
+  - Las pantallas del inicio (`pantallas/`) son capturas del ejemplo en los tres idiomas. Si cambia el diseño se rehacen con `node pruebas/pantallas.js`.
+  - Pruebas: `bash pruebas/todas.sh`. Las de la copia se pueden lanzar también contra el motor de Cloudflare: `wrangler dev` con `STRIPE_API=http://localhost:8790`, `STRIPE_SECRET_KEY=sk_test_clavedeprueba` y `SIN_REGION=1`, y luego `REAL=http://localhost:8787 PS=8790 node pruebas/copia.js`
 - **Infantil A** (`infantil/`): partidos, resultados y clasificación de Primera Infantil, Grupo 9.
   - `infantil/sync.py` descarga los datos de rffm.es y `.github/workflows/infantil-rffm.yml` lo ejecuta solo. GitHub solo respeta el horario en la rama principal.
   - `infantil/base.json` y `infantil/img/` tienen las ligas, equipos, escudos y equipaciones de partida.
