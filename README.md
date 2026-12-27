@@ -11,7 +11,7 @@
   - `madrid/servidor.mjs` pide a rffm.es, en el momento y sin guardarlos en el proyecto, las plantillas, los goleadores y los marcadores en juego. GitHub Pages no puede ejecutarlo: ahí la app enlaza a la ficha oficial.
   - Para tenerlo todo en internet: en vercel.com, «Add New… → Project», importar este repositorio sin tocar ninguna opción y abrir `/madrid/` en la dirección que dé. Si se prefiere seguir en GitHub Pages, poner esa dirección seguida de `/api/rffm` en `<meta name="servidor">` de `madrid/index.html`.
   - En el ordenador: `node madrid/servidor.mjs` y abrir http://localhost:8080/madrid/
-  - Logo en `madrid/marca/` (SVG y PNG, en color, en blanco y con el nombre; `perfil.png` para redes). La tarjeta que sale al compartir el enlace es `madrid/img/social.png`.
+  - Logo en `madrid/marca/` (SVG y PNG: con fondo rojo, sin fondo y con el nombre; `perfil.png` para redes). Al cambiarlo, o al cambiar el diseño, hay que subir el número de `?v=3` en `madrid/index.html`. La tarjeta que sale al compartir el enlace es `madrid/img/social.png`.
   - La letra, Instrument Sans, va en `madrid/fuente/` (licencia OFL). La app no pide nada a otras webs, salvo a rffm.es los escudos que no están en las láminas.
   - Los escudos salen de `escudos/` y `rffm.json`, los mismos de GK LAB, que no se tocan. `python3 madrid/escudos.py` hace con ellos los de las cabeceras (`madrid/img/escudos/`) y el color de fondo de cada club; solo hay que repetirlo si `rffm.json` cambia de escudos.
   - Pruebas: `node madrid/pruebas/prueba.js`
