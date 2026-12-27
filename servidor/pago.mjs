@@ -5,6 +5,10 @@
 //   STRIPE_SECRET_KEY  (secreto) clave secreta o restringida de Stripe
 //   VENDEDOR, NIF, DIRECCION, CORREO  (texto) datos del vendedor, que la ley obliga a enseñar a quien compra
 const PRECIO = 799, MONEDA = 'eur', VERSION = '2026-09-30.endive', TIPOS = ['card', 'bizum'];      // con «card» van también Apple Pay y Google Pay
+// Oferta con código. Al llegar la hora de «hasta» deja de valer sola y todo vuelve a PRECIO
+const PROMO = { codigo: 'GKLAB27', precio: 399, hasta: Date.parse('2027-01-04T00:00:00+01:00') };
+const promo = () => Date.now() < PROMO.hasta;
+const rebaja = c => promo() && String(c || '').toUpperCase().replace(/\s/g, '') === PROMO.codigo;
 const DATOS = ['VENDEDOR', 'NIF', 'DIRECCION', 'CORREO'];
 const json = (o, status = 200) => Response.json(o, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 const no = (error, status = 400) => json({ ok: false, error }, status);
@@ -46,11 +50,15 @@ const acceso = s => ({ ok: true, correo: s.customer_details?.email || s.customer
 async function comprar(req, env, url) {
   const b = await req.json().catch(() => null); if (!b || typeof b !== 'object') return no('datos');
   const nombre = nombreDe(b.nombre), correo = correoDe(b.correo); if (!nombre) return no('nombre'); if (!correo) return no('correo'); if (b.acepto !== true) return no('acepto');
+  // Con un código que no vale no se cobra el precio entero sin avisar
+  const con = !!String(b.descuento || '').trim(); if (con && !rebaja(b.descuento)) return no('descuento');
   const codigo = nuevoCodigo(), locale = ['es', 'en', 'fr'].includes(b.idioma) ? b.idioma : 'es', titulo = { es: 'GK LAB, versión completa', en: 'GK LAB, full version', fr: 'GK LAB, version complète' }[locale];
-  const metadata = { app: 'gk-lab', nombre, correo, codigo, acepta_condiciones: new Date().toISOString() };
+  const metadata = { app: 'gk-lab', nombre, correo, codigo, acepta_condiciones: new Date().toISOString(), ...(con ? { descuento: PROMO.codigo } : {}) };
   const s = await stripe(env, 'POST', 'checkout/sessions', {
     mode: 'payment', locale, submit_type: 'pay', allowed_payment_method_types: TIPOS, customer_email: correo, customer_creation: 'always', adaptive_pricing: { enabled: false }, metadata,
-    line_items: [{ quantity: 1, price_data: { currency: MONEDA, unit_amount: PRECIO, product_data: { name: titulo } } }],
+    line_items: [{ quantity: 1, price_data: { currency: MONEDA, unit_amount: con ? PROMO.precio : PRECIO, product_data: { name: titulo } } }],
+    // La página de pago dura 24 horas. Con descuento se cierra al acabar la oferta, o a la media hora, que es lo mínimo en Stripe
+    ...(con ? { expires_at: Math.floor(Math.min(Date.now() + 864e5 - 6e4, Math.max(PROMO.hasta, Date.now() + 186e4)) / 1e3) } : {}),
     // El recibo de Stripe lleva esta descripción: así el comprador recibe su código por correo
     payment_intent_data: { receipt_email: correo, metadata, description: `${titulo}. ${{ es: 'Tu código de acceso', en: 'Your access code', fr: 'Votre code d’accès' }[locale]}: ${codigo}` },
     success_url: `${url.origin}/?pago={CHECKOUT_SESSION_ID}#completa`, cancel_url: `${url.origin}/?pago=no#completa`
@@ -72,11 +80,12 @@ async function porCodigo(req, env) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), via = req.method + ' ' + url.pathname; if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : no('ruta', 404);
-    if (via === 'GET /api/pago') return json(activo(env) ? { activo: true, precio: PRECIO, moneda: MONEDA, pruebas: pruebas(env), vendedor: Object.fromEntries(DATOS.map(d => [d.toLowerCase(), String(env[d] || '').trim()])) } : { activo: false, falta: falta(env) });
-    if (!['POST /api/pago', 'GET /api/acceso', 'POST /api/acceso'].includes(via)) return no('ruta', 404);
+    if (via === 'GET /api/pago') return json(activo(env) ? { activo: true, precio: PRECIO, moneda: MONEDA, promo: promo() ? PROMO.hasta : null, pruebas: pruebas(env), vendedor: Object.fromEntries(DATOS.map(d => [d.toLowerCase(), String(env[d] || '').trim()])) } : { activo: false, falta: falta(env) });
+    if (!['POST /api/descuento', 'POST /api/pago', 'GET /api/acceso', 'POST /api/acceso'].includes(via)) return no('ruta', 404);
     if (!activo(env)) return no('cerrado', 503);
     // Solo desde la propia página
     const o = req.headers.get('origin'); if (req.method === 'POST' && (o && o !== url.origin || !/^application\/json/.test(req.headers.get('content-type') || ''))) return no('origen', 403);
+    if (via === 'POST /api/descuento') { const b = await req.json().catch(() => null); return rebaja(b?.codigo) ? json({ ok: true, codigo: PROMO.codigo, precio: PROMO.precio }) : json({ ok: false, error: 'descuento' }); }
     try { return via === 'POST /api/pago' ? await comprar(req, env, url) : via === 'POST /api/acceso' ? await porCodigo(req, env) : await porSesion(env, url.searchParams.get('sesion') || ''); }
     catch (e) { console.error('stripe', e.status || '', e.code || '', e.message); return e.status === 404 ? json({ ok: false, error: 'no' }) : json({ ok: false, error: 'stripe', ...(pruebas(env) ? { detalle: [e.status, e.code].filter(Boolean).join(' ') } : {}) }, 502); }
   }

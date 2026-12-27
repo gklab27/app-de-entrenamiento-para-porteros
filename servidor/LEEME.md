@@ -43,5 +43,6 @@ Pon la dirección de la web con venta en `SITIO`, al principio de `pago.js`, y p
 - El comprador escribe su nombre completo y su correo, y paga en la página de Stripe. Esos datos y el código de acceso quedan en el pago, en el panel de Stripe.
 - El código llega con el recibo. Con él y el correo se activa en otros dispositivos.
 - Al devolver un pago entero desde Stripe, el acceso se cierra solo: la app lo comprueba una vez por semana.
+- La oferta con código está en `servidor/pago.mjs` (`PROMO`: código, precio y hora en que termina). Al acabar, el campo del código desaparece solo.
 - El precio está en `servidor/pago.mjs` (`PRECIO`, en céntimos) y los límites de la gratuita en `pago.js` (`LIM`).
 - La app se ejecuta en el navegador y su código es público: los límites frenan a la gente normal, no a alguien con conocimientos técnicos que quiera saltárselos.
