@@ -1,0 +1,37 @@
+// Idiomas: L=en|fr W=ancho. Diccionarios completos y con los mismos huecos, cambio desde Ajustes, elección que se conserva,
+// y ninguna pantalla con textos en español, desbordes ni textos cortados. Compara cada pantalla con la misma en español
+const {srv,mock,chromium,S}=require('./base.js'),fs=require('fs'),path=require('path');const L=process.env.L||'en',W=+process.env.W||1280,R=path.join(__dirname,'..'),er=[],ok=(c,m)=>c||er.push(m);
+const lee=l=>JSON.parse(fs.readFileSync(path.join(R,'idiomas',l+'.json'),'utf8')),D=lee(L),huecos=s=>(s.match(/\{\d\}/g)||[]).sort().join();
+for(const [k,v] of Object.entries(D)){ok(v&&huecos(k)===huecos(v),'huecos: '+k)}
+{const o=lee(L==='en'?'fr':'en');ok(Object.keys(o).join('|')===Object.keys(D).join('|'),'los dos diccionarios no tienen las mismas claves')}
+const src=fs.readFileSync(path.join(R,'app.js'),'utf8');for(const m of src.matchAll(/\bT\('((?:[^'\\]|\\.)+)'/g))ok(m[1].trim() in D,'sin traducir: '+m[1]);
+for(const m of src.matchAll(/\bplu\([^']*?, '([^']+)'(?:, '([^']+)')?\)/g))for(const x of [m[1],m[2]||m[1]+'s'])ok(x in D,'plural sin traducir: '+x);
+// Lo que puede coincidir en los dos idiomas: nombres propios, siglas, cifras y lo que se traduce igual
+const igual=new Set(Object.entries(D).filter(([k,v])=>k.replace(/#.*/,'')===v).map(x=>x[1])),nombres=/Adrián|Hugo|Leo |Cadete|Juvenil|Infantil|Preferente|Grupo|C\.D\.|A\.D\.|C\.F\.|GK LAB|Español|English|Français|https?:|^#|2026-2027|Iker Sant|Nora Cif|^Esperanza$|^(Aficionado|Veterano|Alev|Benjam|Universitario|Kreis|Nord|Sud|West)/;
+(async()=>{const b=await chromium.launch(),c=await b.newContext({viewport:{width:W,height:900}});await c.addInitScript(mock);const p=await c.newPage();p.setDefaultTimeout(6000);p.on('pageerror',e=>er.push(e.message));let corte=false;p.on('console',m=>m.type()==='error'&&!corte&&er.push(m.text()));await p.goto('http://localhost:'+(process.env.PORT||8123)+'/');await p.waitForTimeout(900);
+ const ir=async h=>{await p.evaluate(h=>location.hash=h,h);await p.waitForTimeout(110)},da=s=>p.evaluate(s=>{const e=document.querySelector(s);e?.click();return!!e},s);
+ const lee=()=>p.evaluate(()=>{const t=new Set(),w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);while(w.nextNode()){const e=w.currentNode.parentElement;if(!/SCRIPT|STYLE/.test(e.tagName)&&!e.closest('.crest,.eq,.tm,option'))t.add(w.currentNode.data.trim())}
+  document.querySelectorAll('[aria-label],[placeholder],[title],[alt],[data-t],[data-s]').forEach(e=>['aria-label','placeholder','title','alt','data-t','data-s'].forEach(a=>e.getAttribute(a)&&t.add(e.getAttribute(a))));
+  const m=document.getElementById('main');return{t:[...t],ov:Math.max(m.scrollWidth-m.clientWidth,document.documentElement.scrollWidth-innerWidth),cut:[...document.querySelectorAll('#view *,#nav *,#top *,#menu *')].filter(e=>e.offsetParent&&!e.children.length&&e.clientWidth>4&&e.scrollWidth>e.clientWidth+1&&/hidden|clip/.test(getComputedStyle(e).overflowX)).map(e=>e.textContent.trim()).filter(Boolean)}});
+ const gira=async foto=>{const o={},g=async n=>{await p.waitForTimeout(90);o[n]=await lee();if(foto&&/^(inicio|ajustes|liga|informe|menu|otra.*)$/.test(n))await p.screenshot({path:`${S}${L}${W}-${n}.png`})};await ir('#inicio');await g('vacio');await da('[data-a=demo]');
+  for(const h of ['inicio','porteros','portero-k1','portero-k3','microciclo','sesiones','sesion-s1','sesion-s76','ejemplo-1','ejemplo-2','ejemplo-3','ejemplo-4','cargas','evaluacion','equipos','informes','liga','ajustes','portero-no','sesion-no']){await ir('#'+h);await g(h)}
+  await ir('#liga');for(const t of ['res','prox','tab']){await da(`[data-a=lg-tab][data-v=${t}]`);await g('liga-'+t)}
+  await ir('#informes');const i=await p.evaluate(()=>document.querySelector('#view a[href^="#informe-"]')?.getAttribute('href'));ok(i,'no hay informe de ejemplo');await ir(i);await g('informe');
+  for(const [h,s] of [['equipos','[data-a=edit-team]'],['equipos','[data-a=new-team]'],['porteros','[data-a=new-keeper]'],['portero-k1','[data-a=edit-keeper]'],['sesion-s76','[data-a=edit-session]'],['sesiones','[data-a=new-session]'],['portero-k1','[data-a=new-eval]'],['informes','[data-a=inf]']]){await ir('#'+h);ok(await da('#view '+s),'no hay '+s);await g(h+s);await da('[data-a=cancel]')}
+  // Liga añadida a mano, con los partidos pegados
+  await ir('#equipos');await p.click('#view [data-a=new-team]');await p.click('[data-a=fother]');await p.fill('#f-comp-name','Kreisliga');await p.fill('#f-name','Kreis-Team');await g('otra-alta');await p.click('[data-a=save]');await g('otra-vacia');
+  await p.click('#view .sec [data-a=league]');await g('otra-datos');await p.fill('#pega','1;01/09/2026;10:00;Kreis-Team;Nord;2-1\n1;01/09/2026;12:00;Sud;West;0-0\n9;01/09/2030;10:00;Nord;Kreis-Team;\nxx');await p.click('[data-a=own-paste]');await g('otra-pegada');ok(await p.inputValue('#f-rffm')==='Kreis-Team','equipo propio sin reconocer');await p.click('[data-a=own-all][data-v="1"]');await g('otra-todos');await p.click('[data-a=save]');await g('otra-equipo');
+  await ir('#liga');for(const t of ['res','prox','tab']){await da(`[data-a=lg-tab][data-v=${t}]`);await g('otra-'+t)}
+  await p.evaluate(()=>{document.querySelector('#menu>summary').click();document.querySelectorAll('#menu details').forEach(d=>d.open=true)});await g('menu');await p.evaluate(()=>document.querySelector('#menu').open=false);await da('[data-a=demo-end]');await p.waitForTimeout(150);return o};
+ const es=await gira();
+ await ir('#ajustes');await p.click(`#idioma [data-v=${L}]`);await p.waitForTimeout(400);
+ const a=await p.evaluate(()=>[document.documentElement.lang,document.activeElement.dataset.v,document.querySelector('#nav a').textContent,JSON.parse(localStorage.db)]);ok(a[0]===L&&a[1]===L,'el idioma no queda elegido o se pierde el foco: '+a.slice(0,2));ok(a[2].trim()===D.Inicio,'la barra no cambia');ok(JSON.stringify(a[3]).includes(`"lang":"${L}"`),'no se guarda en el cuaderno');
+ await p.reload();await p.waitForTimeout(900);ok(await p.evaluate(()=>document.documentElement.lang)===L,'no se conserva al recargar');
+ const ot=await gira(true),vistos=new Set();
+ for(const n in ot){const v=new Set(es[n].t);if(ot[n].ov>0)er.push(`${n} se desborda ${ot[n].ov}`);const c=ot[n].cut.filter(x=>!es[n].cut.includes(x)&&!nombres.test(x));if(c.length)er.push(n+' cortado: '+c.slice(0,4).join(' | '));
+  for(const t of ot[n].t)if(v.has(t)&&/[a-záéíóúñ]{1,}/i.test(t)&&!igual.has(t)&&!nombres.test(t)&&!vistos.has(t)&&!/^(MD.*|[\d\s.,:·+−-]*(min|cm|kg|UA|RPE)?|RPE \d+, \d+ min|P|xx|(lun|mar) \d+)$/.test(t)){vistos.add(t);er.push(`${n} igual que en español: ${t.slice(0,140)}`)}}
+ const f=await p.evaluate(()=>[...Idioma.falta]);ok(!f.length,'claves pedidas que no están: '+f.join(' | '));
+ // Si no llegan los textos, avisa y sigue en el idioma de antes
+ await ir('#ajustes');await p.route('**/idiomas/*.json',r=>r.abort());corte=true;await p.click(`#idioma [data-v=${L==='en'?'fr':'en'}]`);await p.waitForTimeout(300);ok(await p.evaluate(()=>!document.getElementById('toast').hidden&&document.documentElement.lang)===L,'el fallo de red no se avisa bien');
+ await p.click('#idioma [data-v=es]');await p.waitForTimeout(300);ok((await p.textContent('#view h1')).trim()==='Ajustes','no vuelve al español');
+ console.log(Object.keys(D).length+' textos, '+Object.keys(ot).length+' pantallas\nERR '+(er.join('\n')||'ninguno'));await b.close();srv.close()})();

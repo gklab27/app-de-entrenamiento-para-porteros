@@ -10,6 +10,8 @@ const TYPES = { t: 'Entrenamiento', m: 'Partido', g: 'Gimnasio' };
 const STATUS = { p: 'Presente', a: 'Ausente', l: 'Lesión', s: 'Con otro equipo' };
 const AVAIL = { ok: 'Disponible', les: 'Lesionado', rec: 'En recuperación', baja: 'No disponible' };
 const RPE = ['Reposo', 'Muy, muy suave', 'Suave', 'Moderado', 'Algo duro', 'Duro', 'Duro +', 'Muy duro', 'Muy duro +', 'Casi máximo', 'Máximo'];
+// Valores que se guardan tal cual, en español, y se traducen al enseñarlos
+const FOOT = ['Diestro', 'Zurdo', 'Ambidiestro'], VENUES = ['Local', 'Visitante', 'Neutral'], EFFORT = ['Baja', 'Media', 'Alta'], MOMENTS = ['Inicial', 'Seguimiento', 'Final de temporada', 'Tras lesión', 'Partido', 'Prueba'];
 const MDS = ['MD-5', 'MD-4', 'MD-3', 'MD-2', 'MD-1', 'MD', 'MD+1', 'MD+2'];
 const TAGS = ['Blocaje', 'Desvío', 'Caída', 'Juego aéreo', 'Uno contra uno', 'Reacción', 'Colocación', 'Juego de pies', 'Distribución', 'Balón parado', 'Comunicación', 'Fuerza', 'Potencia', 'Movilidad', 'Prevención'];
 const ZONES = ['Escuadra izquierda', 'Centro alto', 'Escuadra derecha', 'Media altura izquierda', 'Centro', 'Media altura derecha', 'Abajo izquierda', 'Centro raso', 'Abajo derecha'];
@@ -58,13 +60,22 @@ const SESSIONS = [
     task('4-4', 'La portera empieza con coordinación de piernas. Tras ello, se desplaza hacia el lado izquierdo y recibirá un tiro con bote previo. Repite lo mismo para el lado opuesto.', '4 picas con base, 1 pica')] }
 ];
 
+// Pone los textos fijos en el idioma elegido. Los códigos y las etiquetas (tags), que se guardan en las sesiones, no cambian
+const ORIGINAL = structuredClone({ BLOCKS, TYPES, STATUS, AVAIL, RPE, ZONES, ACTIONS, MARKS, LEVELS, AVOID, EXERCISES, TEMPLATES, SESSIONS });
+function localize() {
+  const O = structuredClone(ORIGINAL), pairs = l => l.map(([c, n]) => [c, T(n)]), all = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, T(v)])), put = (a, l) => a.splice(0, a.length, ...l);
+  put(BLOCKS, O.BLOCKS.map(b => ({ ...b, n: T(b.n), s: T(b.s), items: pairs(b.items) }))); put(MARKS, O.MARKS.map(g => ({ n: T(g.n), items: pairs(g.items) }))); put(ACTIONS, pairs(O.ACTIONS));
+  for (const [a, o] of [[TYPES, O.TYPES], [STATUS, O.STATUS], [AVAIL, O.AVAIL], [AVOID, O.AVOID]]) Object.assign(a, all(o)); for (const [a, o] of [[RPE, O.RPE], [ZONES, O.ZONES], [LEVELS, O.LEVELS], [EXERCISES, O.EXERCISES]]) put(a, o.map(x => T(x)));
+  put(TEMPLATES, O.TEMPLATES.map(t => ({ ...t, n: T(t.n), ex: t.ex.map(e => ({ ...e, n: T(e.n), d: T(e.d) })) }))); put(SESSIONS, O.SESSIONS.map(t => ({ ...t, n: T(t.n), ex: t.ex.map(e => ({ ...e, n: T('Tarea {0}', e.fig.slice(-1)), d: T(e.d), mat: T(e.mat) })) })));
+}
+
 // Datos ficticios. Solo viven en memoria mientras se explora el ejemplo; nunca se guardan.
 function demoData(today, add) {
   let seed = 11;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
   const teams = {
-    e1: { name: 'Cadete A', club: 'Club de ejemplo', colors: ['#b3122a', '#ffffff'], season: 'Ejemplo', comp: { id: 'f11-preferente-cadete', name: 'Preferente Cadete', type: 'Fútbol 11', cat: 'Cadete' }, group: { id: 'g3', name: 'Grupo 3' } },
-    e2: { name: 'Juvenil B', club: 'Segundo club de ejemplo', colors: ['#1d4fa3', '#f2c230'], season: 'Ejemplo', comp: { id: 'f11-primera-juvenil', name: 'Primera Juvenil', type: 'Fútbol 11', cat: 'Juvenil' }, group: { id: 'g7', name: 'Grupo 7' } }
+    e1: { name: 'Cadete A', club: T('Club de ejemplo'), colors: ['#b3122a', '#ffffff'], season: T('Ejemplo'), comp: { id: 'f11-preferente-cadete', name: 'Preferente Cadete', type: 'Fútbol 11', cat: 'Cadete' }, group: { id: 'g3', name: 'Grupo 3' } },
+    e2: { name: 'Juvenil B', club: T('Segundo club de ejemplo'), colors: ['#1d4fa3', '#f2c230'], season: T('Ejemplo'), comp: { id: 'f11-primera-juvenil', name: 'Primera Juvenil', type: 'Fútbol 11', cat: 'Juvenil' }, group: { id: 'g7', name: 'Grupo 7' } }
   };
   const K = [['k1', 'Adrián Solís Vega', 'e1', 1, 2011, 178, 6.6], ['k2', 'Hugo Peral Domínguez', 'e1', 13, 2012, 171, 5.7], ['k3', 'Iker Santamaría Gil', 'e2', 1, 2009, 185, 7.2], ['k4', 'Nora Cifuentes Pardo', 'e2', 25, 2010, 174, 6.9], ['k5', 'Leo Barrientos Cano', 'e1', 30, 2012, 168, 5.2]];
   const keepers = {}, sessions = {}, evals = {};
@@ -74,41 +85,41 @@ function demoData(today, add) {
   for (let w = -9; w <= 0; w++) for (const tid of ['e1', 'e2']) {
     const days = tid === 'e1' ? [0, 2, 3, 5] : [1, 3, 4, 6];
     days.forEach((d, j) => {
-      const date = add(monday, w * 7 + d), m = j === 3, T = TEMPLATES[(j + w + 20 + (tid === 'e2' ? 2 : 0)) % 5], done = date < today, players = {};
+      const date = add(monday, w * 7 + d), m = j === 3, M = TEMPLATES[(j + w + 20 + (tid === 'e2' ? 2 : 0)) % 5], done = date < today, players = {};
       const push = tid === 'e2' && w >= -1 ? 1.45 : 1 + ((w + 9) % 3) * .08;
       K.filter(k => k[2] === tid).forEach(([kid], i) => {
-        const away = rnd() < .07 || (kid === 'k5' && w > -3 && w < 0), min = m ? (i === 0 ? 80 : i === 1 ? 20 : 0) : T.dur;
+        const away = rnd() < .07 || (kid === 'k5' && w > -3 && w < 0), min = m ? (i === 0 ? 80 : i === 1 ? 20 : 0) : M.dur;
         const p = players[kid] = { st: done ? (away ? (kid === 'k5' ? 'l' : 'a') : 'p') : 'p' };
         if (done && !away && min && !(w === 0 && j === dow - 1 && tid === 'e1')) {
-          p.rpe = Math.max(2, Math.min(10, Math.round((m ? 7 : T.rpeT) * push + ri(-1, 1)))); p.min = min;
+          p.rpe = Math.max(2, Math.min(10, Math.round((m ? 7 : M.rpeT) * push + ri(-1, 1)))); p.min = min;
           if (!m) { p.dive = ri(14, 46); p.jump = ri(8, 30); p.kick = ri(10, 40); }
           if (m && i === 0) { p.shots = []; for (let q = ri(3, 8); q--;) { const z = [6, 8, 7, 4, 3, 5, 0, 2, 6][ri(0, 8)]; p.shots.push({ z, r: rnd() < .24 ? 'g' : 'p' }); } }
         }
       });
       const gc = Object.values(players).reduce((a, p) => a + (p.shots || []).filter(s => s.r === 'g').length, 0);
       sessions['s' + (++n)] = m
-        ? { type: 'm', title: 'Jornada ' + (w + 14), date, time: '11:00', dur: 80, teamId: tid, md: 'MD', rpeT: 7, rival: 'Rival de ejemplo ' + (w + 12), venue: w % 2 ? 'Visitante' : 'Local', gf: done ? ri(0, 4) : null, gc: done ? gc : null, tags: [], ex: [], files: [], players, notes: '' }
-        : { type: 't', title: T.n, date, time: tid === 'e1' ? '18:30' : '20:00', dur: T.dur, teamId: tid, md: ['MD-5', 'MD-3', 'MD-2'][j], rpeT: T.rpeT, tags: T.tags.slice(), ex: T.ex.map(e => ({ ...e })), files: [], players, notes: '' };
+        ? { type: 'm', title: T('Jornada {0}', w + 14), date, time: '11:00', dur: 80, teamId: tid, md: 'MD', rpeT: 7, rival: T('Rival de ejemplo {0}', w + 12), venue: w % 2 ? 'Visitante' : 'Local', gf: done ? ri(0, 4) : null, gc: done ? gc : null, tags: [], ex: [], files: [], players, notes: '' }
+        : { type: 't', title: M.n, date, time: tid === 'e1' ? '18:30' : '20:00', dur: M.dur, teamId: tid, md: ['MD-5', 'MD-3', 'MD-2'][j], rpeT: M.rpeT, tags: M.tags.slice(), ex: M.ex.map(e => ({ ...e })), files: [], players, notes: '' };
     });
   }
   K.forEach(([kid, , , , , , base], i) => [-56, -21].forEach((d, v) => {
     if (kid === 'k5' && v) return;
     const scores = {};
     BLOCKS.forEach((b, bi) => b.items.forEach(([c]) => scores[c] = Math.max(2, Math.min(10, Math.round(base + v * .5 + ((bi + i) % 3 - 1) * .8 + rnd() * 2 - 1)))));
-    evals[kid + v] = { keeperId: kid, date: add(today, d + i), context: v ? 'Seguimiento' : 'Inicial', scores, strong: 'Buena posición de base y manos firmes en el blocaje frontal.', improve: 'Decidir antes en los centros al segundo palo.', goal: v ? 'Atacar el balón aéreo en el punto más alto.' : '' };
+    evals[kid + v] = { keeperId: kid, date: add(today, d + i), context: v ? 'Seguimiento' : 'Inicial', scores, strong: T('Buena posición de base y manos firmes en el blocaje frontal.'), improve: T('Decidir antes en los centros al segundo palo.'), goal: v ? T('Atacar el balón aéreo en el punto más alto.') : '' };
   }));
   // Informe de los dos últimos partidos de cada equipo. Los goles son los que ya se habían anotado arriba
   for (const tid of ['e1', 'e2']) Object.values(sessions).filter(s => s.type === 'm' && s.teamId === tid && s.date < today).slice(-2).forEach((s, v) => {
     const p = Object.values(s.players).find(p => p.st === 'p' && p.shots); if (!p) return;
-    s.cond = ['Campo mojado y viento de cara en la primera parte. Rival muy directo.', 'Césped artificial, sol de frente en la segunda parte.'][v];
+    s.cond = [T('Campo mojado y viento de cara en la primera parte. Rival muy directo.'), T('Césped artificial, sol de frente en la segunda parte.')][v];
     p.rep = {
-      a: { blo: { b: 6 + v, m: 1, n: '' }, par: { b: 3, m: 1 + v, n: 'Bien orientado el desvío a banda.' }, sal: { b: 2, m: 2, n: 'Le cuesta en el segundo palo.' }, uno: { b: 1 + v, m: 0, n: '' }, cor: { b: 11, m: 2, n: '' }, lar: { b: 4, m: 3, n: 'Busca siempre la misma banda.' }, man: { b: 5, m: 0, n: '' } },
+      a: { blo: { b: 6 + v, m: 1, n: '' }, par: { b: 3, m: 1 + v, n: T('Bien orientado el desvío a banda.') }, sal: { b: 2, m: 2, n: T('Le cuesta en el segundo palo.') }, uno: { b: 1 + v, m: 0, n: '' }, cor: { b: 11, m: 2, n: '' }, lar: { b: 4, m: 3, n: T('Busca siempre la misma banda.') }, man: { b: 5, m: 0, n: '' } },
       r: { col: 3, alt: 2 + v, esp: 2, abp: 3, ord: 2, avi: 3, bpa: 2, ton: 4, sal: 2, blo: 3, jug: 3, rit: 2 },
-      imp: 'Partido serio, con dudas en los balones aéreos.',
-      mom: [{ min: 12, q: 'Balón a la espalda de la defensa', d: 'Sale rápido y despeja fuera del área', s: '+' }, { min: 38, q: 'Córner cerrado al segundo palo', d: 'Se queda en la línea', s: '-' }, { min: 71, q: 'Uno contra uno tras pérdida', d: 'Aguanta de pie y bloca abajo', s: '+' }],
-      keep: 'Salidas fuera del área con decisión.', fix: 'Atacar el centro al segundo palo.', msg: 'Has mandado muy bien en el uno contra uno. Esta semana trabajamos el centro lateral.'
+      imp: T('Partido serio, con dudas en los balones aéreos.'),
+      mom: [{ min: 12, q: T('Balón a la espalda de la defensa'), d: T('Sale rápido y despeja fuera del área'), s: '+' }, { min: 38, q: T('Córner cerrado al segundo palo'), d: T('Se queda en la línea'), s: '-' }, { min: 71, q: T('Uno contra uno tras pérdida'), d: T('Aguanta de pie y bloca abajo'), s: '+' }],
+      keep: T('Salidas fuera del área con decisión.'), fix: T('Atacar el centro al segundo palo.'), msg: T('Has mandado muy bien en el uno contra uno. Esta semana trabajamos el centro lateral.')
     };
-    p.shots.filter(x => x.r === 'g').forEach((x, i) => Object.assign(x, { min: 38 + i * 17, x: [66, 38, 52][i % 3], y: [30, 52, 74][i % 3], ev: ['d', 'n', 's'][i % 3], why: ['Balón al segundo palo sin salir.', 'Remate cruzado, bien colocado.', 'Rechace al centro del área.'][i % 3] }));
+    p.shots.filter(x => x.r === 'g').forEach((x, i) => Object.assign(x, { min: 38 + i * 17, x: [66, 38, 52][i % 3], y: [30, 52, 74][i % 3], ev: ['d', 'n', 's'][i % 3], why: [T('Balón al segundo palo sin salir.'), T('Remate cruzado, bien colocado.'), T('Rechace al centro del área.')][i % 3] }));
   });
   return { teams, keepers, sessions, evals, photos: {} };
 }

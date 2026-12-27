@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>GK LAB</title>
-<meta name="claude:search" content="App para entrenadores de porteros de fútbol: plantilla de porteros con foto, sesiones de entrenamiento con ejercicios y archivos, carga por portero (RPE por minutos) y evaluaciones por criterios. El equipo se busca entre las ligas de la federación madrileña (RFFM) y muestra su clasificación. Resultados y próximas jornadas de todas las ligas, con escudos. Diseño oscuro y neutro, con tarjetas, cuyo color de acento cambia con los colores del equipo elegido. Cuaderno del entrenador de porteros, goalkeeper coach app, training log.">
-<meta name="description" content="Cuaderno para entrenadores de porteros: fichas, sesiones, cargas y evaluaciones, con las clasificaciones y resultados de la RFFM.">
+<meta name="claude:search" content="App para entrenadores de porteros de fútbol: plantilla de porteros con foto, sesiones de entrenamiento con ejercicios y archivos, carga por portero (RPE por minutos) y evaluaciones por criterios. El equipo se busca entre las ligas de la federación madrileña (RFFM) y muestra su clasificación. Resultados y próximas jornadas de todas las ligas, con escudos. Si la liga no está, el entrenador añade sus partidos, sus resultados y la clasificación, a mano, pegando la tabla o desde un enlace. En español, inglés y francés, a elegir en Ajustes. Diseño oscuro y neutro, con tarjetas, cuyo color de acento cambia con los colores del equipo elegido. Cuaderno del entrenador de porteros, goalkeeper coach app, training log, carnet pour entraîneurs de gardiens.">
+<meta name="description" content="Cuaderno para entrenadores de porteros: fichas, sesiones, cargas y evaluaciones, con las clasificaciones y resultados de la RFFM o de tu propia liga. En español, inglés y francés.">
 <meta name="theme-color" content="#0a0e0b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="iconos/192.png">
@@ -24,16 +24,18 @@
     </a>
     <details class="sw" id="sw" hidden></details>
     <details class="menu" id="menu"></details>
-    <nav id="nav" aria-label="Secciones"></nav>
+    <nav id="nav"></nav>
     <div class="host"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></div>
   </aside>
-  <main id="main" tabindex="-1"><div class="top" id="top"><div id="bar"></div></div><div class="wrap" id="view"><p class="mute">Cargando tu cuaderno…</p></div></main>
+  <main id="main" tabindex="-1"><div class="top" id="top"><div id="bar"></div></div><div class="wrap" id="view"></div></main>
 </div>
 <div id="tip" role="status" hidden><b></b><span></span></div>
 <div id="toast" role="status" hidden><span></span><button type="button"></button></div>
 <input type="file" id="pick" hidden>
 <script src="tema.js"></script>
+<script src="idioma.js"></script>
 <script src="datos.js"></script>
+<script src="liga.js"></script>
 <script src="web.js"></script>
 <script src="app.js"></script>
 </body>
