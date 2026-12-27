@@ -1,6 +1,6 @@
 # Poner en marcha la venta de GK LAB
 
-La app cobra 7,99 € una sola vez con Stripe: tarjeta, Apple Pay, Google Pay y Bizum. Hasta completar estos pasos nadie paga y la app sigue abierta.
+La app cobra 7,99 € una sola vez con Stripe: tarjeta, Apple Pay, Google Pay y Bizum. Sin comprarla solo se abren el inicio con el precio, la página de compra, las condiciones y Ajustes.
 
 GitHub Pages no permite vender desde su alojamiento, así que la web con venta va en Cloudflare, que sale de este mismo repositorio.
 
@@ -36,7 +36,7 @@ Con la clave de prueba la página dice «Modo de prueba». La tarjeta `4242 4242
 
 ## 4. Cerrar las otras copias
 
-Pon la dirección de la web con venta en `SITIO`, al principio de `pago.js`, y publica. La web de GitHub Pages y la de claude.ai pasan a la versión gratuita y mandan a comprar a la nueva. Quien ya tenía un cuaderno lo conserva y se lo puede llevar con la copia de seguridad.
+Pon la dirección de la web con venta en `SITIO`, al principio de `pago.js`, y publica. La web de GitHub Pages y la de claude.ai se cierran igual y mandan a comprar a la nueva. El cuaderno que ya hubiera no se borra: se descarga en Ajustes y se restaura en la nueva.
 
 ## Cómo funciona
 
@@ -44,5 +44,5 @@ Pon la dirección de la web con venta en `SITIO`, al principio de `pago.js`, y p
 - El código llega con el recibo. Con él y el correo se activa en otros dispositivos.
 - Al devolver un pago entero desde Stripe, el acceso se cierra solo: la app lo comprueba una vez por semana.
 - La oferta con código está en `servidor/pago.mjs` (`PROMO`: código, precio y hora en que termina). Al acabar, el campo del código desaparece solo.
-- El precio está en `servidor/pago.mjs` (`PRECIO`, en céntimos) y los límites de la gratuita en `pago.js` (`LIM`).
-- La app se ejecuta en el navegador y su código es público: los límites frenan a la gente normal, no a alguien con conocimientos técnicos que quiera saltárselos.
+- El precio está en `servidor/pago.mjs` (`PRECIO`, en céntimos) y qué queda abierto sin comprar, en `app.js` (`route` y `FREE`).
+- La app se ejecuta en el navegador y su código es público: el cierre frena a la gente normal, no a alguien con conocimientos técnicos que quiera saltárselo.

@@ -1,5 +1,5 @@
-// Versión completa: límites de la gratuita, compra y código de acceso. La parte que cobra está en servidor/pago.mjs.
-// Se compra en la web con venta, que lleva <meta name="gk-pago"> y está en SITIO. Las demás copias tienen los mismos límites y mandan a comprar allí.
+// Versión completa: quién la tiene, compra y código de acceso. La parte que cobra está en servidor/pago.mjs.
+// Se compra en la web con venta, que lleva <meta name="gk-pago"> y está en SITIO. Las demás copias también están cerradas y mandan a comprar allí.
 // En localhost, para las pruebas, la app está abierta entera.
 const Pago = (() => {
   const SITIO = 'https://gklab.vladrevnic7.workers.dev', aqui = !!document.querySelector('meta[name="gk-pago"]'), DIA = 864e5;
@@ -12,8 +12,8 @@ const Pago = (() => {
   };
   const entra = r => { acc = { correo: r.correo, codigo: r.codigo, t: Date.now() }; pon('gk-descuento', null); pon('gk-acceso', acc); pon('gk-compra', null); };
   const P = {
-    LIM: { teams: 1, keepers: 2, sessions: 5 }, SITIO, aqui, f: { nombre: '', correo: '', acepto: false, codigo: '', descuento: '' }, rebaja: null, error: '', busy: '', aviso: '',
-    get on() { return aqui ? !!info?.activo : !!SITIO && location.origin !== SITIO && location.hostname !== 'localhost'; }, get full() { return !P.on || !!acc; }, get acc() { return acc; }, get info() { return info || {}; },
+    SITIO, aqui, f: { nombre: '', correo: '', acepto: false, codigo: '', descuento: '' }, rebaja: null, error: '', busy: '', aviso: '',
+    get on() { return aqui || !!SITIO && location.origin !== SITIO && location.hostname !== 'localhost'; }, get full() { return !P.on || !!acc; }, get acc() { return acc; }, get info() { return info || {}; },
     // Pregunta si la venta está abierta, recoge la vuelta de Stripe y, una vez por semana, comprueba que la compra sigue valiendo. Sin conexión no quita nada
     async start(pinta) {
       if (!aqui) return; const u = new URL(location.href), v = u.searchParams.get('pago');
