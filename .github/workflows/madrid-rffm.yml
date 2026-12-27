@@ -1,0 +1,29 @@
+name: Marcador Madrid, datos de la RFFM
+# De madrugada descarga todo. En las horas de partido pide solo los grupos que esperan resultado.
+# Los horarios van en UTC. GitHub solo ejecuta el «schedule» desde la rama principal.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+    - cron: "11,41 9-22 * * 0,6"
+    - cron: "41 17-22 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: madrid-rffm-${{ github.ref }}
+jobs:
+  datos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 madrid/sync.py ${{ github.event_name == 'schedule' && github.event.schedule != '23 3 * * *' && '--rapido' || '' }}
+      - name: Guardar si hay cambios
+        run: |
+          git add madrid/datos
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Marcador Madrid: datos de la RFFM"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
