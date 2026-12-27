@@ -10,5 +10,6 @@
   - `madrid/servidor.mjs` pide a rffm.es, en el momento y sin guardarlos en el proyecto, las plantillas, los goleadores y los marcadores en juego. GitHub Pages no puede ejecutarlo: ahí la app enlaza a la ficha oficial.
   - Para tenerlo todo en internet: en vercel.com, «Add New… → Project», importar este repositorio sin tocar ninguna opción y abrir `/madrid/` en la dirección que dé. Si se prefiere seguir en GitHub Pages, poner esa dirección seguida de `/api/rffm` en `<meta name="servidor">` de `madrid/index.html`.
   - En el ordenador: `node madrid/servidor.mjs` y abrir http://localhost:8080/madrid/
+  - Logo en `madrid/marca/` (SVG y PNG, en color, en blanco y con el nombre; `perfil.png` para redes). La tarjeta que sale al compartir el enlace es `madrid/img/social.png`.
   - Los escudos salen de `escudos/` y `rffm.json`, los mismos de GK LAB.
   - Pruebas: `node madrid/pruebas/prueba.js`
