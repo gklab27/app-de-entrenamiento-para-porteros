@@ -3,6 +3,11 @@
 // En localhost, para las pruebas, la app está abierta entera.
 const Pago = (() => {
   const SITIO = 'https://gklab.vladrevnic7.workers.dev', aqui = !!document.querySelector('meta[name="gk-pago"]'), DIA = 864e5;
+  // La oferta que se anuncia en el inicio. Quien decide el precio es el servidor: tiene que coincidir con PROMO en servidor/pago.mjs
+  const OFERTA = { codigo: 'GKLAB27', precio: 399, hasta: Date.parse('2027-01-04T00:00:00+01:00') };
+  // Acceso del dueño: huellas de su código personal, de su cuenta en claude.ai y de su copia de seguridad. Con ellas no se puede averiguar ninguno
+  const MIO = ['1db2faaad5fbbfcb18d61a89d86c5a2480203830e2dcfe5b01c348873610c649', '54ebc0e5230730c08b83e9546e4b271c792cd0acc14c6273fa4697d4d8dbc90c', '1ae2f3c5b6b81c633a1a051468848003c346cd9db23d8a2eec497753b9a9b23c'];
+  const mio = async x => { try { return MIO.includes([...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('gk-lab:' + x)))].map(b => b.toString(16).padStart(2, '0')).join('')); } catch { return false; } };
   const lee = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const pon = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { } };
   let info = aqui ? lee('gk-pago') : null, acc = lee('gk-acceso');
@@ -10,10 +15,15 @@ const Pago = (() => {
     let r; try { r = await fetch('/api/' + ruta, datos ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(datos) } : { cache: 'no-store' }); return await r.json(); }
     catch { return { ok: false, error: r && r.status < 500 ? 'stripe' : 'red' }; }
   };
-  const entra = r => { acc = { correo: r.correo, codigo: r.codigo, t: Date.now() }; pon('gk-descuento', null); pon('gk-acceso', acc); pon('gk-compra', null); };
+  const entra = r => { acc = { correo: r.correo, codigo: r.codigo, t: Date.now(), ...(r.mio ? { mio: true } : {}) }; pon('gk-descuento', null); pon('gk-acceso', acc); pon('gk-compra', null); };
   const P = {
     SITIO, aqui, f: { nombre: '', correo: '', acepto: false, codigo: '', descuento: '' }, rebaja: null, error: '', busy: '', aviso: '',
     get on() { return aqui || !!SITIO && location.origin !== SITIO && location.hostname !== 'localhost'; }, get full() { return !P.on || !!acc; }, get acc() { return acc; }, get info() { return info || {}; },
+    get oferta() { return Date.now() < OFERTA.hasta && info?.promo !== null && !P.rebaja ? OFERTA : null; },
+    // En claude.ai el dueño entra con su cuenta, sin código
+    async cuenta(id) { if (!acc && P.on && await mio(id)) acc = { correo: '', codigo: '', t: Date.now(), mio: true }; },
+    // En la web lo reconoce al restaurar una copia de su cuaderno
+    async copia(db) { if (P.on && !acc?.mio) for (const id of Object.keys(db?.teams || {}).slice(0, 50)) if (await mio('copia:' + id)) { entra({ correo: '', codigo: '', mio: true }); return true; } return false; },
     // Pregunta si la venta está abierta, recoge la vuelta de Stripe y, una vez por semana, comprueba que la compra sigue valiendo. Sin conexión no quita nada
     async start(pinta) {
       if (!aqui) return; const u = new URL(location.href), v = u.searchParams.get('pago');
@@ -21,7 +31,7 @@ const Pago = (() => {
       const i = await pide('pago'); if ('activo' in i) { info = i; pon('gk-pago', i); } pinta();
       const d = lee('gk-descuento'); if (d && !acc && info?.promo) { P.f.descuento = d; await P.descuenta(pinta, true); }
       const c = lee('gk-compra'); if (c && !acc) await P.recoge(c, pinta);
-      if (acc && Date.now() - acc.t > 7 * DIA) { const r = await pide('acceso', acc); if (r.ok) entra(r); else if (/^(no|devuelto)$/.test(r.error)) { acc = null; pon('gk-acceso', null); P.error = r.error; pinta(); } }
+      if (acc && !acc.mio && Date.now() - acc.t > 7 * DIA) { const r = await pide('acceso', acc); if (r.ok) entra(r); else if (/^(no|devuelto)$/.test(r.error)) { acc = null; pon('gk-acceso', null); P.error = r.error; pinta(); } }
     },
     // Bizum y algunos bancos tardan unos segundos en confirmar
     async recoge(c, pinta) {
@@ -36,7 +46,8 @@ const Pago = (() => {
       if (r.ok) { P.rebaja = r; P.f.descuento = r.codigo; pon('gk-descuento', r.codigo); } else if (r.error === 'descuento') { P.quita(); if (!solo) P.error = 'descuento'; } else if (!solo) P.error = r.error; pinta();
     },
     quita() { P.rebaja = null; P.f.descuento = ''; pon('gk-descuento', null); },
-    async activa(pinta) { P.error = P.aviso = ''; P.busy = 'activa'; pinta(); const r = await pide('acceso', { correo: P.f.correo, codigo: P.f.codigo }); P.busy = ''; if (r.ok) { entra(r); P.aviso = 'hecho'; } else P.error = r.error; pinta(); }
+    async activa(pinta) { P.error = P.aviso = ''; P.busy = 'activa'; pinta();
+      const c = P.f.codigo.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^GK(?=.{12}$)/, ''), r = await mio(c) ? { ok: true, mio: true, correo: P.f.correo.trim(), codigo: 'GK-' + c.replace(/(.{4})(?=.)/g, '$1-') } : await pide('acceso', { correo: P.f.correo, codigo: P.f.codigo }); P.busy = ''; if (r.ok) { entra(r); P.aviso = 'hecho'; } else P.error = r.error; pinta(); }
   };
   // Al volver atrás desde Stripe el navegador puede enseñar la página como estaba
   addEventListener('pageshow', e => { if (e.persisted && P.busy === 'paga') { P.busy = ''; P.pinta?.(); } });

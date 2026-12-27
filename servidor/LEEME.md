@@ -45,4 +45,5 @@ Pon la dirección de la web con venta en `SITIO`, al principio de `pago.js`, y p
 - Al devolver un pago entero desde Stripe, el acceso se cierra solo: la app lo comprueba una vez por semana.
 - La oferta con código está en `servidor/pago.mjs` (`PROMO`: código, precio y hora en que termina). Al acabar, el campo del código desaparece solo.
 - El precio está en `servidor/pago.mjs` (`PRECIO`, en céntimos) y qué queda abierto sin comprar, en `app.js` (`route` y `FREE`).
+- El anuncio del descuento en el inicio está en `pago.js` (`OFERTA`) y tiene que decir lo mismo que `PROMO` en `servidor/pago.mjs`; la prueba `pago.js` lo comprueba. Desaparece solo al acabar la oferta.
 - La app se ejecuta en el navegador y su código es público: el cierre frena a la gente normal, no a alguien con conocimientos técnicos que quiera saltárselo.
