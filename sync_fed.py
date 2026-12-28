@@ -101,6 +101,7 @@ def grupo(s):
     elif len(p) > 1 and VASCO.search(p[1]): s = p[0]
     s = re.sub(r"^(grupo)\s*-\s*(?=\w+$)", r"\1 ", s, flags=re.I); s = re.sub(r"^(grupo \d+)[ºª]", r"\1", s, flags=re.I)
     if re.fullmatch(r"(?i)(?:\d{1,2}|[ivx]{1,5}|[a-z]|\d{1,2} ?[a-z])", s): return "Grupo " + s.upper()
+    s = re.sub(r"(?i)^\d+ - (?=[uú]nico$)|(?<=\w) - [uú]nico$", "", s)                          # RFEF: «1 - ÚNICO», «LIGA REGULAR - ÚNICO»
     if re.fullmatch(r"(?i)(?:grupo )?[uú]nico|bakarra", s): return "Grupo único"
     s = bonito(s); s = re.sub(r"\bGrupo ([a-zivx\d]{1,5})\b", lambda m: "Grupo " + m[1].upper(), s, flags=re.I); s = re.sub(r"(\d[ªº]) ([a-h])\b", lambda m: m[1] + " " + m[2].upper(), s)
     return re.sub(r"\b([uú]nico)\b", "único", s, flags=re.I) or "Grupo único"
