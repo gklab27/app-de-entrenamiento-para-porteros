@@ -30,7 +30,7 @@ def fetch(url_path, f):
     for w, q in ((1080, 100), (1080, 100), (256, 100), (256, 90)):
         u = "https://www.rffm.es/_next/image?" + urllib.parse.urlencode({"url": "https://appweb.rffm.es/pnfg/pimg/" + url_path, "w": w, "q": q}) if "://" not in url_path else urllib.parse.quote(url_path, safe=":/%")
         try:
-            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0", "Accept": "image/png,image/*"}), timeout=25) as r: b = r.read()
+            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (compatible; competition-sync/1.0)", "Accept": "image/png,image/*"}), timeout=25) as r: b = r.read()
             Image.open(io.BytesIO(b)).load(); f.write_bytes(b); return True
         except Exception: time.sleep(.8)
     return False
