@@ -14,6 +14,11 @@ video/a/
 video/fr/
 video/*.wav
 video/*.mp4
+video/novedades/a/*
+!video/novedades/a/mapa.json
+video/novedades/fr*/
+video/novedades/*.wav
+video/novedades/*.mp4
 
 # La genera publicar.mjs
 publica/
