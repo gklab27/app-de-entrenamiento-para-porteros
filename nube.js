@@ -33,7 +33,7 @@ const Nube = (() => {
   }
   // De las fotos no se guarda la versión común, que ocuparía el doble: basta una huella para saber si han cambiado
   function marca(p, t) { if (!p.startsWith('photos/')) return t; let a = 0xdeadbeef, c = 0x41c6ce57; for (let i = 0; i < t.length; i++) { const x = t.charCodeAt(i); a = Math.imul(a ^ x, 2654435761); c = Math.imul(c ^ x, 1597334677); } return `#${t.length}.${(a >>> 0).toString(36)}.${(c >>> 0).toString(36)}`; }
-  const vale = (p, d) => /^(teams|keepers|photos|sessions|evals|prefs)\/[\w-]{1,60}$/.test(p) && obj(d) && (!/^(sessions|evals)\//.test(p) || /^\d{4}-\d\d-\d\d$/.test(d.date));
+  const vale = (p, d) => /^(teams|keepers|photos|sessions|evals|drills|prefs)\/[\w-]{1,60}$/.test(p) && obj(d) && (!/^(sessions|evals)\//.test(p) || /^\d{4}-\d\d-\d\d$/.test(d.date));
   const nueva = id => ({ cuaderno: id || '', desde: 0, docs: {} });
 
   // ───────── Conversación con el servidor
