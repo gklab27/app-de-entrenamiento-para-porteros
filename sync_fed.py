@@ -54,17 +54,19 @@ class Web:
         f = s.dir / (hashlib.sha1(ruta.encode()).hexdigest()[:16] + ".gz")
         if f.exists() and time.time() - f.stat().st_mtime < s.horas * 3600: return gzip.decompress(f.read_bytes()).decode("iso-8859-15", "replace")
         # La web reparte las visitas entre varios servidores: el que no conoce la sesión contesta en blanco y abre otra, y a la siguiente
-        # ya responde (a quien entra con el navegador le pasa lo mismo). Se repite con la misma sesión y solo al cuarto fallo se abre otra.
-        for i in range(8):
+        # ya responde (a quien entra con el navegador le pasa lo mismo). Se repite con la misma sesión, sin prisa pero sin esperas largas.
+        for i in range(12):
             try:
                 if not s.lista: s.pide(s.base + "/"); s.lista = True
                 b = s.pide(f"{s.base}/NPcd/{ruta}")
                 if len(b) >= minimo: f.write_bytes(gzip.compress(b, 6)); return b.decode("iso-8859-15", "replace")
-                e = f"respuesta vacía ({len(b)} bytes)"; espera = .8 + 1.5 * i
-            except urllib.error.HTTPError as x: e = f"HTTP {x.code}"; espera = 5 * (i + 1)
+                e = f"respuesta vacía ({len(b)} bytes)"; espera = .5 if i < 8 else 3
+            except urllib.error.HTTPError as x:
+                e = f"HTTP {x.code}"; espera = 5 * (i + 1)
+                if i > 3: break                                                # un error de verdad no se arregla insistiendo
             except Exception as x: e = repr(x); espera = 4 * (i + 1)
             s.mal += 1; time.sleep(espera)
-            if i == 3: s.nueva()
+            if i == 8: s.nueva()
         raise RuntimeError(f"{ruta}: {e}")
 
 txt = lambda t: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", t or "")).replace("\x80", "€").replace("\xa0", " ")).strip()
@@ -111,7 +113,7 @@ def grupo(s):
 
 CATS = (("Debutante", r"DEBUT|ZAGAL|BEB[EÉ]|PITUFO|BABY|CHUPET|BIBER|MINI|INICIACI|TXIKI-?BENJ"), ("Prebenjamín", r"PRE-?\s?BENJ|SUB-?\s?[78]\b"), ("Benjamín", r"(?<!PRE)(?<!PRE-)(?<!PRE )BENJ|SUB-?\s?(?:9|10)\b"), ("Alevín", r"ALEV|ALEB|SUB-?\s?1[12]\b"),
         ("Infantil", r"INFAN|HAURRE|SUB-?\s?1[34]\b"), ("Cadete", r"CADET|KADET|SUB-?\s?1[56]\b"), ("Juvenil", r"JUVEN|JUBENIL|GAZTE|SUB-?\s?1[79]\b"), ("Veteranos", r"VETERAN|LEYENDAS|\+ ?\d\d\b|MASTER"), ("Universitario", r"UNIVERSIT"))
-FEM = re.compile(r"FEMEN|FEM\.|\bFEM\b|FUTFEM|EMAKUM|NESKA|NESKEN|\bWOMEN|MUJER|CHICAS", re.I)
+FEM = re.compile(r"FEMEN|FEM\.|\bFEM\b|FUTFEM|EMAKUM|NESKA|NESKEN|\bWOMEN|MUJER|CHICAS|VETERANAS", re.I)
 def bizkaia(s):
     """La FVF-BFF pone la categoría en un código («PREFERENTE PJ», «PRIMERA DIVISIÓN 1C») y repite el nombre en euskera tras la barra."""
     s = re.sub(r"\s*\(BIZ\)?", "", s.split("/")[0]).strip(); m = re.match(r"(.+?)\s+(?:[HPR123](A|J|C|RF|CF|AS)|(JS|CS|SF))$", s)
@@ -134,6 +136,7 @@ def tipo(rotulo, nombre):
     if re.search(r"PLAYA|GAELIC|GAÉLIC|SELECCION", r): return None
     if "SALA" in r: return "Fútbol sala"
     m = re.search(r"\bF(?:UTBOL)?[- ]?(5|7|8|11)\b", n)
+    if re.search(r"5/8/9|VETERAN|RECREATIV|INDOOR|^$", r) and re.search(r"\bF\.?S\b|SALA|FUTSAL", n): return "Fútbol sala"
     if re.search(r"5/8/9|VETERAN|RECREATIV|INDOOR|^$", r): return f"Fútbol {m[1]}" if m else "Fútbol 11" if "VETERAN" in r else "Fútbol 8"
     m2 = re.search(r"[- ](5|6|7|8)$", r.strip()); return f"Fútbol {'5' if m2[1] == '6' else m2[1]}" if m2 else "Fútbol 7" if re.search(r"BENJAM", n) and not re.search(r"INFANTIL|CADETE", n) else "Fútbol 11"
 TY = {"Fútbol 11": "1", "Fútbol 7": "2", "Fútbol sala": "3", "Fútbol 8": "4", "Fútbol 5": "5"}
