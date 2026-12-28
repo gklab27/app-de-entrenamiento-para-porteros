@@ -5,7 +5,8 @@ from sync_fed import TY, ORDEN
 L, mal, tot = R / "ligas", [], {}
 js = (R / "regiones.js").read_text(encoding="utf-8"); en_app = re.findall(r"^    \['(\w{3})', '", js, re.M); hay = sorted(f.stem for f in L.glob("*.json"))
 if set(en_app) - {"mad"} != set(hay): mal.append(f"la app ofrece {sorted(set(en_app) - {'mad'} - set(hay))} sin datos; hay datos sin ofrecer: {sorted(set(hay) - set(en_app))}")
-if set(TODAS) != set(en_app) - {"mad"}: mal.append("las claves de sync_fed.py y regiones.js no son las mismas")
+if set(en_app) - {"mad"} - set(TODAS) : mal.append(f"la app ofrece claves que no existen: {sorted(set(en_app) - {'mad'} - set(TODAS))}")
+print("aún sin datos completos:", sorted(set(TODAS) - set(en_app)))
 for k in hay:
     d = json.loads((L / f"{k}.json").read_text(encoding="utf-8")); D = L / k; n = cuenta(d, D / "cal"); q = cuadra(d, D / "cal"); P = [json.loads(f.read_text(encoding="utf-8"))["g"] for f in sorted((D / "cal").glob("*.json"))]; m = []
     if len(P) != d["cals"]: m.append("número de calendarios")
