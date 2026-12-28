@@ -94,7 +94,7 @@ def bonito(s):
         l = l.replace(n, TILDES[n]) if n in TILDES else l
         out.append(l if i and n in MENUDAS else re.sub(r"(^|[(\"/-])([^\W\d_])", lambda m: m[1] + m[2].upper(), l))
     s = re.sub(r"^Campeonato Nacional de Liga de (?=\w)", "", " ".join(out)); s = re.sub(r"\bF\.?\s?S\.?(?=\s|$|\))", "FS", s, flags=re.I)
-    s = re.sub(r"(?<=\w) -(?=[A-Z][a-z])", " - ", s); s = re.sub(r"(?<=\w)- (?=\w)", " - ", s); s = re.sub(r"(\d[ªº])(?=[a-z]{3})", r"\1 ", s); s = re.sub(r"(?<=\w)\s*-\s*(?=\d+ª )", " - ", s); s = re.sub(r"\b(Nivel|Categoría|Serie|División) a(?![\w'])", r"\1 A", s)
+    s = re.sub(r"(?<=\w) -(?=[A-Z][a-z])", " - ", s); s = re.sub(r"(?<=\w)- (?=\w)", " - ", s); s = re.sub(r"(\d[ªº])(?=[a-z]{3})", r"\1 ", s); s = re.sub(r"(?<=\w)\s*-\s*(?=\d+ª )", " - ", s); s = re.sub(r"\b(Nivel|Categoría|Serie|División|Liga) a(?![\w'])", r"\1 A", s)
     return re.sub(r"\s+", " ", s)
 
 def grupo(s):
@@ -109,9 +109,15 @@ def grupo(s):
     s = bonito(s); s = re.sub(r"\bGrupo ([a-z\d]+)\b", lambda m: "Grupo " + (m[1].upper() if re.fullmatch(r"(?i)[a-z]|[ivx]+|\d+[a-z]?", m[1]) else m[1].capitalize() if m[1].isupper() else m[1]), s, flags=re.I); s = re.sub(r"(\d[ªº]) ([a-h])\b", lambda m: m[1] + " " + m[2].upper(), s)
     return re.sub(r"\b([uú]nico)\b", "único", s, flags=re.I) or "Grupo único"
 
-CATS = (("Debutante", r"DEBUT|BEB[EÉ]|PITUFO|BABY|CHUPET|BIBER|MINI|INICIACI|TXIKI-?BENJ"), ("Prebenjamín", r"PRE-?\s?BENJ|SUB-?\s?[78]\b"), ("Benjamín", r"(?<!PRE)(?<!PRE-)(?<!PRE )BENJ|SUB-?\s?(?:9|10)\b"), ("Alevín", r"ALEV|ALEB|SUB-?\s?1[12]\b"),
-        ("Infantil", r"INFAN|HAURRE|SUB-?\s?1[34]\b"), ("Cadete", r"CADET|KADET|SUB-?\s?1[56]\b"), ("Juvenil", r"JUVEN|JUBENIL|GAZTE|SUB-?\s?1[79]\b"), ("Veteranos", r"VETERAN|\+ ?\d\d\b|MASTER"), ("Universitario", r"UNIVERSIT"))
+CATS = (("Debutante", r"DEBUT|ZAGAL|BEB[EÉ]|PITUFO|BABY|CHUPET|BIBER|MINI|INICIACI|TXIKI-?BENJ"), ("Prebenjamín", r"PRE-?\s?BENJ|SUB-?\s?[78]\b"), ("Benjamín", r"(?<!PRE)(?<!PRE-)(?<!PRE )BENJ|SUB-?\s?(?:9|10)\b"), ("Alevín", r"ALEV|ALEB|SUB-?\s?1[12]\b"),
+        ("Infantil", r"INFAN|HAURRE|SUB-?\s?1[34]\b"), ("Cadete", r"CADET|KADET|SUB-?\s?1[56]\b"), ("Juvenil", r"JUVEN|JUBENIL|GAZTE|SUB-?\s?1[79]\b"), ("Veteranos", r"VETERAN|LEYENDAS|\+ ?\d\d\b|MASTER"), ("Universitario", r"UNIVERSIT"))
 FEM = re.compile(r"FEMEN|FEM\.|\bFEM\b|FUTFEM|EMAKUM|NESKA|NESKEN|\bWOMEN|MUJER|CHICAS", re.I)
+def bizkaia(s):
+    """La FVF-BFF pone la categoría en un código («PREFERENTE PJ», «PRIMERA DIVISIÓN 1C») y repite el nombre en euskera tras la barra."""
+    s = re.sub(r"\s*\(BIZ\)?", "", s.split("/")[0]).strip(); m = re.match(r"(.+?)\s+(?:[HPR123](A|J|C|RF|CF|AS)|(JS|CS|SF))$", s)
+    if m: s = m[1] + {"J": " JUVENIL", "C": " CADETE", "RF": " FEMENINA", "CF": " FEMENINA", "JS": " JUVENIL", "CS": " CADETE", "SF": " FEMENINA"}.get(m[2] or m[3], "")
+    return "INFANTIL " + s if s in ("HONOR", "TXIKI") else s
+
 def categoria(nombre, rotulo, n_tipo=""):
     base = None
     for t in (nombre, rotulo, n_tipo):                                     # manda el nombre de la liga; si no lo dice, el apartado del menú
@@ -237,6 +243,7 @@ def federacion(k, sal, antes, cache):
     if vieja and vieja.get("season") != temp: cal0, esc = {}, {}
     comps, ix, cals, cnt = [], {}, {}, collections.Counter()
     for c in lista:
+        if k == "biz": c["raw"] = bizkaia(c["raw"])
         t = tipo(c["tipo"], c["raw"])
         if not t or FUERA.search(c["raw"]) or re.search(r"PLAYA|SELECCI|GAELIC", c["rot"], re.I): cnt["fuera"] += 1; continue
         cat = categoria(c["raw"], c["rot"], c["tipo"]); q = {"id": f"{k}-{c['id']}", "name": bonito(c["raw"]), "type": t, "ty": TY[t], "cat": cat, "min": minutos(t, cat), "groups": []}
@@ -258,13 +265,25 @@ def federacion(k, sal, antes, cache):
     for c in comps:
         for g in c["groups"]:
             for fila in g.get("table") or g["teams"]: fila[1] = ix.setdefault(fila[1], len(ix)) if fila[1] else -1
-    guarda(sal / k, k, com, fed, temp, sid, hoy.isoformat(), comps, cals, ix); return {"ligas": len(comps), "grupos": n, "peticiones": w.n, "reintentos": w.mal, "fallos": fallos, "s": round(time.time() - t0), **{a: cnt[a] for a in ("resultados", "sin", "por jugar", "raros", "heredados")}}
+    guarda(sal / k, k, com, fed, temp, sid, hoy.isoformat(), comps, cals, ix); return {"ligas": len(comps), "grupos": n, "peticiones": w.n, "reintentos": w.mal, "fallos": fallos, "s": round(time.time() - t0), **{a: cnt[a] for a in ("resultados", "sin", "por jugar", "raros", "heredados", "renombrados")}}
 
 def un_grupo(w, k, res, sid, comp, gid, nombre, ymd, viejo, esc, cnt):
     q = f"codtemporada={sid}&codcompeticion={comp}&codgrupo={gid}"; jor = lee_calendario(w.get(f"NFG_VisCalendario_Vis?cod_primaria={res}&{q}&CDetalle=1")); c, r = lee_clasificacion(w.get(f"NFG_VisClasificacion?cod_primaria={res}&{q}"))
     nombres = {clave(f[0]): f[0] for f in c["table"]}; cods = {clave(f[0]): f[1] for f in c["table"] if f[1]}
     for _, _, ms, libres in jor:
         for t in [x for m in ms for x in m[:2]] + libres: nombres.setdefault(clave(t), t)
+    # Equipos que han cambiado de nombre (casi siempre por el patrocinador): el calendario guarda el viejo y la clasificación lleva el nuevo
+    if c["table"]:
+        cal = {clave(t): t for _, _, ms, lib in jor for t in [x for m in ms for x in m[:2]] + lib}; solo_t = [n for n in map(clave, (f[0] for f in c["table"])) if n not in cal]; solo_c = [n for n in cal if n not in {clave(f[0]) for f in c["table"]}]
+        if solo_t and len(solo_t) == len(solo_c) <= 4:
+            pal = lambda t: {w for w in re.findall(r"\w{5,}", t.upper())}; alias = {}
+            for a in solo_c:
+                q_ = [b for b in solo_t if pal(cal[a]) & pal(nombres[b])]
+                if len(q_) == 1 and q_[0] not in alias.values(): alias[a] = q_[0]
+            queda = [a for a in solo_c if a not in alias], [b for b in solo_t if b not in alias.values()]
+            if len(queda[0]) == 1: alias[queda[0][0]] = queda[1][0]
+            nuevo = lambda t: nombres[alias[clave(t)]] if clave(t) in alias else t; [nombres.pop(a, None) for a in alias]; cnt["renombrados"] += len(alias)
+            jor = [(n, d, [(nuevo(m[0]), nuevo(m[1]), *m[2:]) for m in ms], [nuevo(x) for x in lib]) for n, d, ms, lib in jor]
     if len(nombres) < 4 or not jor: cnt["raros"] += 1; return None, None               # finales sueltas, grupos vacíos
     rivales = collections.defaultdict(set)
     for _, _, ms, _ in jor:
