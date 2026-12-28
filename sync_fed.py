@@ -53,15 +53,18 @@ class Web:
     def get(s, ruta, minimo=3000):
         f = s.dir / (hashlib.sha1(ruta.encode()).hexdigest()[:16] + ".gz")
         if f.exists() and time.time() - f.stat().st_mtime < s.horas * 3600: return gzip.decompress(f.read_bytes()).decode("iso-8859-15", "replace")
-        for i in range(5):
+        # La web reparte las visitas entre varios servidores: el que no conoce la sesión contesta en blanco y abre otra, y a la siguiente
+        # ya responde (a quien entra con el navegador le pasa lo mismo). Se repite con la misma sesión y solo al cuarto fallo se abre otra.
+        for i in range(8):
             try:
                 if not s.lista: s.pide(s.base + "/"); s.lista = True
                 b = s.pide(f"{s.base}/NPcd/{ruta}")
                 if len(b) >= minimo: f.write_bytes(gzip.compress(b, 6)); return b.decode("iso-8859-15", "replace")
-                e = f"respuesta vacía ({len(b)} bytes)"
-            except urllib.error.HTTPError as x: e = f"HTTP {x.code}"
-            except Exception as x: e = repr(x)
-            s.mal += 1; time.sleep(4 * (i + 1)); s.nueva()
+                e = f"respuesta vacía ({len(b)} bytes)"; espera = .8 + 1.5 * i
+            except urllib.error.HTTPError as x: e = f"HTTP {x.code}"; espera = 5 * (i + 1)
+            except Exception as x: e = repr(x); espera = 4 * (i + 1)
+            s.mal += 1; time.sleep(espera)
+            if i == 3: s.nueva()
         raise RuntimeError(f"{ruta}: {e}")
 
 txt = lambda t: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", t or "")).replace("\x80", "€").replace("\xa0", " ")).strip()
