@@ -77,11 +77,11 @@ TILDES = dict(p.split(":") for p in """division:división autonomica:autonómica
  provincia:provincia aragon:aragón comite:comité ciudad:ciudad diputacion:diputación educacion:educación extremeña:extremeña fomento:fomento cartagena:cartagena caceres:cáceres""".split())
 SIGLAS = {"rfef", "rffm", "rfaf", "rfgf", "futgal", "uclm", "fexf", "jjee", "jjdd", "jedes", "jex", "jdm", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "i"}
 MENUDAS = {"de", "del", "la", "las", "los", "el", "y", "e", "fase", "a", "en", "por", "para", "con", "o"}
-VASCO = re.compile(r"MAILA|FASEA|NESK|MUTIL|MUTIK|EMAKUME|GIZON|ARETO|ALEBIN|KADETE|GAZTE|JUBENIL|LURRALDE|ESKOLA|EUSKAL|LEHEN|BIGARREN|HIRUGARREN|TXAPEL|HAURRE|OHOREZKO|URTEA|URTEKO|FUTBOLA\b|MULTZO|IGOERA|JAITSIERA|ERREKREATIBO|PARTAIDETZA|ERRENDIMENDU|ZENTRO|SEKTORE", re.I)
+VASCO = re.compile(r"MAILA|FASEA|NESK|MUTIL|MUTIK|EMAKUME|GIZON|ARETO|ALEBIN|KADETE|GAZTE|JUBENIL|LURRALDE|ESKOLA|EUSKAL|LEHEN|BIGARREN|HIRUGARREN|TXAPEL|HAURRE|OHOREZKO|URTEA|URTEKO|FUTBOLA\b|MULTZO|IGOERA|JAITSIERA|ERREKREATIBO|PARTAIDETZA|TALDE|FEMENINOA|BAKARRA|POSTUAK|ERRENDIMENDU|ZENTRO|SEKTORE", re.I)
 
 def bonito(s):
     s = txt(s).strip(" -·."); s = re.sub(r"\s*-\s*$", "", s)
-    if " / " in s or re.search(r"\w/ | /\w", s):                         # nombres en dos idiomas: queda el castellano
+    if re.search(r"/\s|\s/", s):                         # nombres en dos idiomas: queda el castellano
         p = [x.strip(" -") for x in re.split(r"\s*/\s+|\s+/\s*", s) if x.strip(" -")]; q = [x for x in p if not VASCO.search(x)]
         if q and len(q) < len(p): s = q[0]
     alto = s.upper() == s; out = []
@@ -91,13 +91,18 @@ def bonito(s):
         l = l.replace(n, TILDES[n]) if n in TILDES else l
         out.append(l if i and n in MENUDAS else re.sub(r"(^|[(\"/-])([^\W\d_])", lambda m: m[1] + m[2].upper(), l))
     s = " ".join(out); s = re.sub(r"\bF\.?\s?S\.?(?=\s|$|\))", "FS", s, flags=re.I)
+    s = re.sub(r"(?<=\w) -(?=[A-Z][a-z])", " - ", s); s = re.sub(r"(?<=\w)- (?=\w)", " - ", s); s = re.sub(r"(\d[ªº])(?=[a-z]{3})", r"\1 ", s); s = re.sub(r"(?<=\w)\s*-\s*(?=\d+ª )", " - ", s); s = re.sub(r"\b(Nivel|Categoría|Serie|División) a(?![\w'])", r"\1 A", s)
     return re.sub(r"\s+", " ", s)
 
 def grupo(s):
-    s = txt(s); s = re.sub(r"^(?:\d+\.?\s*)?MULTZOA?\b\.?", "Grupo", s, flags=re.I)
+    s = txt(s); s = re.sub(r"(?:\s-)?(^|\s)(\d+)\.?\s*MULTZOA?\b\.?", lambda m: (" - " if m[1] else "") + "Grupo " + m[2], s, flags=re.I)
+    p = [x for x in re.split(r"\s*/\s+|\s+/\s*|\s+-\s+(?=GRUPO)", s, flags=re.I) if x.strip(" -")]      # «1. MULTZOA - GRUPO 1», «Grupo - 1 / 1. Taldea»
+    if len(p) > 1 and re.match(r"(?i)grupo\b", p[-1]) and re.match(r"(?i)grupo\b", p[0]): s = p[-1]
+    elif len(p) > 1 and VASCO.search(p[1]): s = p[0]
+    s = re.sub(r"^(grupo)\s*-\s*(?=\w+$)", r"\1 ", s, flags=re.I); s = re.sub(r"^(grupo \d+)[ºª]", r"\1", s, flags=re.I)
     if re.fullmatch(r"(?i)(?:\d{1,2}|[ivx]{1,5}|[a-z]|\d{1,2} ?[a-z])", s): return "Grupo " + s.upper()
     if re.fullmatch(r"(?i)(?:grupo )?[uú]nico|bakarra", s): return "Grupo único"
-    s = bonito(s); s = re.sub(r"\bGrupo ([a-zivx\d]{1,5})\b", lambda m: "Grupo " + m[1].upper(), s, flags=re.I)
+    s = bonito(s); s = re.sub(r"\bGrupo ([a-zivx\d]{1,5})\b", lambda m: "Grupo " + m[1].upper(), s, flags=re.I); s = re.sub(r"(\d[ªº]) ([a-h])\b", lambda m: m[1] + " " + m[2].upper(), s)
     return re.sub(r"\b([uú]nico)\b", "único", s, flags=re.I) or "Grupo único"
 
 CATS = (("Debutante", r"DEBUT|BEB[EÉ]|PITUFO|BABY|CHUPET|BIBER|MINI|INICIACI|TXIKI-?BENJ"), ("Prebenjamín", r"PRE-?\s?BENJ|SUB-?\s?[78]\b"), ("Benjamín", r"(?<!PRE)(?<!PRE-)(?<!PRE )BENJ|SUB-?\s?(?:9|10)\b"), ("Alevín", r"ALEV|ALEB|SUB-?\s?1[12]\b"),
@@ -174,7 +179,7 @@ def lee_clasificacion(s):
     tabla, cod = [], {}; o = 1 if re.search(r"<b>\s*Pt\w*/PJ", a) else 0; an = re.findall(r"<th[^>]*colspan=\"?(\d)", a); k = next((int(x) for x, y in zip(an, an[1:]) if x == y), 4)
     for f in re.findall(r"<tr[^>]*>((?:(?!</tr>).)*)</tr>", a):
         td = re.findall(r"<td([^>]*)>(.*?)</td>", f); v = [txt(x[1]) for x in td]
-        if len(td) < 6 + o + 2 * k or not re.fullmatch(r"\d+", v[1]) or not v[2]: continue
+        if len(td) < 6 + o + 2 * k or not re.fullmatch(r"\d+", v[1]) or not v[2] or re.match(r"(?i)descansa?\s*\d*$|atseden", v[2]): continue
         n = [int(x) if re.fullmatch(r"-?\d+", x) else 0 for x in v[3 + o:6 + o + 2 * k]]; c, d_ = n[1:1 + k], n[1 + k:1 + 2 * k]; eq = re.search(r"codequipo=(\d+)", td[2][1]); col = re.search(r"background-color:\s*(#\w{6})", td[0][0], re.I)
         if eq: cod[eq[1]] = v[2]
         tabla.append([v[2], eq[1] if eq else "", c[0] + d_[0], c[1] + d_[1], sum(c[2:-1]) + sum(d_[2:-1]), c[-1] + d_[-1], n[1 + 2 * k], n[2 + 2 * k], n[0], "".join(x for x in re.findall(r"title=\"?(Ganado|Empatado|Perdido)", f) for x in x[:1]), cols.index(col[1].upper()) if col and col[1].upper() in cols else -1])
@@ -203,6 +208,20 @@ def lee_escudos(s):
             if c: out[c[1]] = u
     return out
 
+def club(n):
+    """Nombre del club sin la letra ni el número del equipo: «C.D. EJEMPLO "B"» y «Ejemplo C.D. Alevín A» no se mezclan, «C.D. EJEMPLO A» sí es «C.D. EJEMPLO»."""
+    n = re.sub(r"\s*[\"'´`‘’“”(-]+\s*(?:[A-Z]|[IVX]{1,4}|\d{1,2})\s*[\"'´`‘’“”)-]*\s*$", "", n.strip(), flags=re.I); n = re.sub(r"\s+(?:[A-J]|\d{1,2})$", "", n); return clave(n)
+
+def hereda(comps):
+    """Equipos sin escudo cuyo club lo tiene en otro equipo, si todos los de ese club llevan el mismo."""
+    fs = [f for c in comps for g in c["groups"] for f in g.get("table") or g["teams"]]; de = collections.defaultdict(collections.Counter); id_ = lambda u: u[1:] if u[0] == "#" else hashlib.sha1(u.split("/")[-1].encode()).hexdigest()[:8]; url = {}; n = 0
+    for f in fs:
+        if f[1]: url.setdefault(id_(f[1]), f[1]); de[club(f[0])][id_(f[1])] += 1
+    for f in fs:
+        q = de.get(club(f[0])) if not f[1] else None
+        if q and len(club(f[0])) > 4 and q.most_common(1)[0][1] >= .8 * sum(q.values()): f[1] = url[q.most_common(1)[0][0]]; n += 1
+    return n
+
 # ── Una federación entera
 def federacion(k, sal, antes, cache):
     com, fed, _, res, menu = FEDS[k]; w = Web(k, cache); t0 = time.time(); hoy = datetime.date.today(); ymd = hoy.strftime("%y%m%d"); fallos = []
@@ -230,10 +249,11 @@ def federacion(k, sal, antes, cache):
     n = sum(len(c["groups"]) for c in comps)
     if not n or len(fallos) > max(3, cnt["grupos"] * .04): raise RuntimeError(f"descarga incompleta: {n} grupos, {len(fallos)} fallos. " + " | ".join(fallos[:3]))
     comps.sort(key=lambda c: (TY[c["type"]], ORDEN.index(c["cat"].replace(" femenino", "")) + 20 * c["cat"].endswith("femenino")))
+    cnt["heredados"] = hereda(comps)
     for c in comps:
         for g in c["groups"]:
             for fila in g.get("table") or g["teams"]: fila[1] = ix.setdefault(fila[1], len(ix)) if fila[1] else -1
-    guarda(sal / k, k, com, fed, temp, sid, hoy.isoformat(), comps, cals, ix); return {"ligas": len(comps), "grupos": n, "peticiones": w.n, "reintentos": w.mal, "fallos": fallos, "s": round(time.time() - t0), **{a: cnt[a] for a in ("resultados", "sin", "por jugar", "raros")}}
+    guarda(sal / k, k, com, fed, temp, sid, hoy.isoformat(), comps, cals, ix); return {"ligas": len(comps), "grupos": n, "peticiones": w.n, "reintentos": w.mal, "fallos": fallos, "s": round(time.time() - t0), **{a: cnt[a] for a in ("resultados", "sin", "por jugar", "raros", "heredados")}}
 
 def un_grupo(w, k, res, sid, comp, gid, nombre, ymd, viejo, esc, cnt):
     q = f"codtemporada={sid}&codcompeticion={comp}&codgrupo={gid}"; jor = lee_calendario(w.get(f"NFG_VisCalendario_Vis?cod_primaria={res}&{q}&CDetalle=1")); c, r = lee_clasificacion(w.get(f"NFG_VisClasificacion?cod_primaria={res}&{q}"))
