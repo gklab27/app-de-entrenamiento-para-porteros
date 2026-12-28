@@ -250,11 +250,11 @@ const Pizarra = (() => {
     });
   }
   const seMueve = d => d.n > 1 || !!conPaso(JSON.parse(JSON.stringify(d)));
-  // Reproduce el dibujo dentro de su svg. Devuelve cómo pararlo
-  function anima(svg, dib, fin) {
-    const d = JSON.parse(JSON.stringify(dib)); if (d.n === 1) conPaso(d); const c = camara(d.f, d.w), g = svg.querySelector('.capa'), T1 = 1300, PA = 380; let vivo = true, t0;
+  // Reproduce el dibujo dentro de su svg. Devuelve cómo pararlo. Si la página se repinta a mitad, «otro» da el svg que ocupa ahora su sitio
+  function anima(svg, dib, fin, otro) {
+    const d = JSON.parse(JSON.stringify(dib)); if (d.n === 1) conPaso(d); const c = camara(d.f, d.w); let g = svg.querySelector('.capa'); const T1 = 1300, PA = 380; let vivo = true, t0;
     const para = () => { if (!vivo) return; vivo = false; fin?.(); };
-    const paso = now => { if (!vivo) return; if (!svg.isConnected) return para(); t0 ??= now; const t = now - t0, i = Math.floor(t / (T1 + PA)); if (i >= d.n - 1 && t > (d.n - 1) * (T1 + PA) + 900) return para(); g.innerHTML = i >= d.n - 1 ? capa(d, escena(d, d.n - 1, 0), c) : capa(d, escena(d, i, cl((t % (T1 + PA) - PA) / T1, 0, 1)), c); requestAnimationFrame(paso); };
+    const paso = now => { if (!vivo) return; if (!svg.isConnected) { svg = otro?.(); if (!svg) return para(); g = svg.querySelector('.capa'); } t0 ??= now; const t = now - t0, i = Math.floor(t / (T1 + PA)); if (i >= d.n - 1 && t > (d.n - 1) * (T1 + PA) + 900) return para(); g.innerHTML = i >= d.n - 1 ? capa(d, escena(d, d.n - 1, 0), c) : capa(d, escena(d, i, cl((t % (T1 + PA) - PA) / T1, 0, 1)), c); requestAnimationFrame(paso); };
     requestAnimationFrame(paso); return para;
   }
 
@@ -269,7 +269,11 @@ const Pizarra = (() => {
   // ───────── Dibujo dentro de una página: quieto, y con el botón de reproducir si algo se mueve
   let puestos = [];
   function vista(dib, club, alt, mudo) { const d = limpia(dib); if (!d) return ''; const m = !mudo && seMueve(d); if (m) puestos.push(d); return `<div class="piz">${marco(d, club, quieto(d), `role="img" aria-label="${esc(alt)}"`)}${m ? `<button type="button" class="pzv" data-a="piz-ver" data-i="${puestos.length - 1}" aria-label="${T('Ver el ejercicio en movimiento')}">${ic('play')}</button>` : ''}</div>`; }
-  function ver(b, i) { const d = puestos[i], svg = b.closest('.piz').querySelector('svg'); if (!d) return; if (b._para) return b._para(); b.classList.add('on'); b.innerHTML = ic('stop'); b._para = anima(svg, d, () => { b._para = null; b.classList.remove('on'); b.innerHTML = ic('play'); svg.querySelector('.capa').innerHTML = quieto(d); }); }
+  function ver(b, i) {
+    const d = puestos[i]; if (!d) return; if (b._para) return b._para(); const k = JSON.stringify(d), svg = () => b.closest('.piz').querySelector('svg'), pon = () => { b.classList.add('on'); b.innerHTML = ic('stop'); };
+    pon(); const para = b._para = anima(svg(), d, () => { b._para = null; b.classList.remove('on'); b.innerHTML = ic('play'); svg().querySelector('.capa').innerHTML = quieto(d); },
+      () => { const n = [...document.querySelectorAll('.pzv')].find(x => JSON.stringify(puestos[x.dataset.i]) === k); if (!n) return null; b = n; b._para = para; pon(); return svg(); });
+  }
 
   // ───────── Editor
   const IC = { x: 'M6 6l12 12M18 6L6 18', undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3', redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3', play: 'M8 5.500v13l10.500-6.500z', stop: 'M7 7h10v10H7z', move: 'M5 3.500l14 7.500-6 1.800-2.500 6.200z', del: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5', dup: 'M8 8h12v12H8zM4 16V4h12', flip: 'M12 3v18M9 7L4 17h5zM15 7l5 10h-5z', back: 'M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4.400 3.600-7 8-7s8 2.600 8 7M8.500 4.500Q12 9 15.500 4.500', tail: 'M10 12a4.500 4.500 0 100-9 4.500 4.500 0 000 9zM14 5c4 0 5 4 4 9', plus: 'M12 5v14M5 12h14', swap: 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4', line: 'M4 20L20 4', check: 'M5 12.500l4.500 4.500L19 7' };
