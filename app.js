@@ -504,7 +504,7 @@
     if (!me || !me[2]) return { g, i, f };
     const pace = r => r[2] ? r[7] / r[2] : Infinity; return { g, i, f, me, gc: pace(me), rank: g.table.filter(r => pace(r) < pace(me) - 1e-9).length + 1 };
   }
-  const standPanel = st => `<section class="sec"><div class="row"><h2>${T('Clasificación')}</h2><span class="mute">${st.g.own ? st.g.own.own?.table?.length ? T('Escrita por ti') : T('Calculada con los resultados que has añadido') : st.g.day ? T('Jornada {0}, datos de {1} del {2}', esc(st.g.day), esc(st.f?.host || ''), esc(dataDay(st.f))) : T('Datos de {0} del {1}', esc(st.f?.host || ''), esc(dataDay(st.f)))}</span></div>${table(st)}${st.g.zones ? `<div class="key">${[...new Set(st.g.zones)].filter(Boolean).map(z => `<span><i style="width:4px;height:18px;background:var(--${{ d: 'hot', o: 'mute' }[zone(z)] || 'lnk'})"></i>${esc(T(z))}</span>`).join('')}</div>` : ''}</section>`;
+  const standPanel = st => `<section class="sec"><div class="row"><h2>${T('Clasificación')}</h2><span class="mute">${st.g.own ? st.g.own.own?.table?.length ? T('Escrita por ti') : T('Calculada con los resultados que has añadido') : st.g.day ? T('Jornada {0}, datos de {1} del {2}', esc(st.g.day), esc(st.f?.host || ''), esc(dataDay(st.f))) : T('Datos de {0} del {1}', esc(st.f?.host || ''), esc(dataDay(st.f)))}</span></div>${table(st)}${st.g.zones ? `<div class="key">${[...new Set(st.g.zones)].filter(Boolean).map(z => `<span><i style="width:4px;height:18px;background:var(--${{ d: 'hot', zn: 'mute' }[zone(z)] || 'lnk'})"></i>${esc(T(z))}</span>`).join('')}</div>` : ''}</section>`;
   function vTeams() {
     const ts = teams(), t = active(), dot = a => a.filter(Boolean).map((x, i, l) => `<span class="nw">${esc(x)}${i < l.length - 1 ? '&nbsp;·' : ''}</span>`).join(' ');
     if (!t) return head(T('Mi equipo'), '', btn('new-team', ic('plus') + T('Añadir equipo'), 'pri'))
@@ -611,7 +611,7 @@
     else if (own && !ms.length) body = `<p class="note">${T('Aún no has añadido partidos.')} <button type="button" class="link" data-a="league" data-id="${esc(own.id)}">${T('Añadir partidos')}</button></p>`;
     else if (!ms.length) body = calNote(k);
     else if (q.tab === 'res') {
-      const last = Math.max(0, ...ms.filter(m => m.done).map(m => m.ri)), ri = q.r ?? last, a = ms.filter(m => m.ri === ri), n = rounds.length;
+      const ya = ms.filter(m => m.done), hoyR = ya.filter(m => ms.filter(x => x.ri === m.ri && !x.done && coming(x)).length <= ya.filter(x => x.ri === m.ri).length), last = Math.max(0, ...(hoyR.length ? hoyR : ya).map(m => m.ri)), ri = q.r ?? last, a = ms.filter(m => m.ri === ri), n = rounds.length;
       body = `<section class="sec"><div class="rn">${btn('lg-r', ic('left'), 'ico', `data-v="${ri - 1}" aria-label="${T('Jornada anterior')}" ${ri ? '' : 'disabled'}`)}<select id="lg-round" aria-label="${T('Jornada')}">${opt(rounds.map((x, i) => [i, roundName(x)]), ri)}</select>${btn('lg-r', ic('right'), 'ico', `data-v="${ri + 1}" aria-label="${T('Jornada siguiente')}" ${ri < n - 1 ? '' : 'disabled'}`)}<span class="mute">${esc(span(a))}</span></div>${list(a)}${rest(ri)}</section>`;
     } else {
       const by = {}, late = ms.filter(m => coming(m) && m.moved); ms.filter(m => coming(m) && !m.moved).forEach(m => (by[m.ri] ??= []).push(m)); const rs = Object.entries(by);
