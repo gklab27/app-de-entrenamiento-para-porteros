@@ -137,13 +137,13 @@ const Offline = (() => {
     start(o) { ({ pinta, ocupado, nueva } = o); O.mira(true); document.addEventListener('visibilitychange', () => { if (!document.hidden && reg && Date.now() - visto > 36e5) { visto = Date.now(); reg.update().catch(() => { }); } }); },
     async mira(alAbrir) {
       try {
-        // Sin acceso (una compra devuelta) se quita lo guardado
-        if (!Pago.acc) { const r = await navigator.serviceWorker.getRegistration(); if (r && alAbrir) { await r.unregister(); for (const n of await caches.keys()) if (n.startsWith('gk-')) await caches.delete(n); } return; }
+        // Sin acceso (una compra devuelta) se quita lo guardado, también lo que se haya colado mientras se quitaba la vez anterior
+        if (!Pago.acc) { const r = await navigator.serviceWorker.getRegistration(); if (alAbrir) { r?.active?.postMessage('fuera'); await r?.unregister(); for (const n of await caches.keys()) if (n.startsWith('gk-')) await caches.delete(n); } return; }
         reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); visto = Date.now(); if (reg.waiting && antes && alAbrir) return O.actualiza();
         reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) nueva(); }); });
         reg.installing?.addEventListener('statechange', e => { if (e.target.state === 'redundant' && !reg.active) { O.fallo = true; pinta(); } });
         const r = await navigator.serviceWorker.ready; O.lista = true; O.fallo = false; pinta();
-        r.active.postMessage({ guarda: performance.getEntriesByType('resource').map(x => new URL(x.name)).filter(u => u.origin === location.origin && /^\/(rffm\.json$|cal\/|escudos\/)/.test(u.pathname)).map(u => u.pathname) });
+        r.active.postMessage({ guarda: performance.getEntriesByType('resource').map(x => new URL(x.name)).filter(u => u.origin === location.origin && /^\/(rffm\.json$|cal\/|escudos\/|ligas\/)/.test(u.pathname)).map(u => u.pathname) });
       } catch (e) { O.fallo = !O.lista; pinta(); }
     },
     actualiza() { reg?.waiting?.postMessage('ya'); },

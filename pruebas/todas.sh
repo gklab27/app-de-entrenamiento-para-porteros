@@ -9,5 +9,6 @@ t informe N=if W=1280 node informe.js; t informe-movil N=ifm W=390 node informe.
 t compra N=pg W=1280 node pago.js; t compra-movil N=pgm W=390 node pago.js; t copias node copias.js; wait
 t copia node copia.js; t nube N=nb W=1280 node nube.js; t nube-movil N=nbm W=390 node nube.js; wait
 t sinred node sinred.js; t escaparate N=es W=1280 node escaparate.js; t escaparate-movil N=es W=390 node escaparate.js; t escaparate-estrecho N=es W=320 node escaparate.js; wait
+t regiones N=rg W=1280 node regiones.js; t regiones-movil N=rgm W=390 node regiones.js; wait
 t leer node leer.js; t ingles L=en W=1280 node idiomas.js; t ingles-movil L=en W=390 node idiomas.js; t frances L=fr W=1280 node idiomas.js; t frances-movil L=fr W=390 node idiomas.js; wait
 mal=0; for f in "$O"/*.fin; do n=$(basename "$f" .fin); if [ "$(cat "$f")" = 0 ] && grep -qE "^ERR ninguno|^sin errores|fallos: ninguno|cuadran con" "$O/$n"; then echo "bien  $n"; else echo "MAL   $n"; tail -n 8 "$O/$n"; mal=1; fi; done; rm -r "$O"; exit $mal

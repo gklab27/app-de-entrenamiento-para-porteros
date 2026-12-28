@@ -54,25 +54,38 @@
   const teamName = id => S.db.teams[id]?.name || T('Sin equipo');
 
   // ───────── Equipo activo, escudo y colores
-  const isOwn = t => t?.comp?.id === 'otra';      // competición que no está en la RFFM: sus datos los pone el entrenador (t.own)
+  const isOwn = t => t?.comp?.id === 'otra';      // competición que no está en la app: sus datos los pone el entrenador (t.own)
   const groupRow = (t, name) => { const g = t && catGroup(t); return g && name ? (g.table || g.teams).find(r => r[0] === name) : null; };
   const crestOf = t => isOwn(t) ? -1 : groupRow(t, t?.rffm)?.[1] ?? -1, rivalIx = s => { const t = S.db.teams[s.teamId]; return isOwn(t) ? -1 : groupRow(t, s.rival)?.[1] ?? -1; };
-  const crestColors = ix => S.cat?.crests?.[ix]?.filter(Tema.valid);
+  // Catálogos de ligas ya cargados, uno por federación. S.cat es el que se está mirando; el de cada equipo sale del identificador de su competición
+  const CATS = {}, catK = k => typeof CATS[k] === 'object' ? CATS[k] : null, feder = c => Regiones.por[Regiones.de(c?.id)];
+  function carga(k) {
+    if (CATS[k]) return; CATS[k] = 'load';
+    fetch(Regiones.archivo(k), { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject()).then(d => {
+      CATS[k] = Regiones.prepara(k, d); if (k === S.reg) mira(k); if (k === 'mad' && S.mode === 'demo') enlaza(S.db); if (S.D?.k === 'team' && S.D.reg === k) S.D.d.ftype ||= d.comps[0]?.type; if (S.mode !== 'load') render();
+    }, () => { CATS[k] = 'err'; if (S.mode !== 'load') render(); });
+  }
+  function mira(k) { S.reg = k; carga(k); S.cat = catK(k); }
+  const nombreReg = k => k === 'nac' ? T('Ligas nacionales') : Regiones.por[k].name;
+  const eligeReg = (id, k, extra = '') => `<label class="reg">${T('Comunidad')}<select id="${id}">${opt(Regiones.L.map(r => [r.k, nombreReg(r.k) + (r.k === 'nac' ? '' : ` (${r.fed})`)]), k)}${extra}</select></label>`;
+  const catNote = (k, a = '') => CATS[k] === 'err' ? `<p class="note">${T('No se han podido cargar las ligas de {0}.', esc(nombreReg(k)))} <button type="button" class="link" data-a="cal-retry">${T('Reintentar')}</button>${a}</p>` : `<p class="note">${T('Cargando las ligas de {0}…', esc(nombreReg(k)))}</p>`;
+  const crestColors = ix => { const e = Regiones.escudo(ix); return e && catK(e.k)?.crests?.[e.i]?.filter(Tema.valid); };
   const colorsOf = t => [t?.colors, crestColors(crestOf(t)), logoOf(t) && t.logoc, t?.tint].find(c => Tema.valid(c?.[0]))?.slice(0, 2).map(c => Tema.valid(c) ? c : '#ffffff') || null;
   const SH = 'M12 1.800l8.600 3v6.400c0 5.500-3.700 9-8.600 11-4.900-2-8.600-5.500-8.600-11V4.800z';
   // Las láminas llevan 6 × 6 escudos ya recortados. En grande se usa la versión HD (3 × 3 por lámina), que sustituye a la normal en cuanto carga
-  const webp = /^[\w-]+\.webp$/, hd = {}, sprite = (f, j, n) => `background-image:url(escudos/${f});background-size:${n * 100}% ${n * 100}%;background-position:${j % n * 100 / (n - 1)}% ${Math.floor(j / n) * 100 / (n - 1)}%`;
-  function wantHd(ix, s) {
-    const f = s * Math.max(1, window.devicePixelRatio || 1) > 112 ? S.cat?.hd?.[Math.floor(ix / 9)] : ''; if (!webp.test(f || '')) return '';
-    if (!hd[f]) { const im = hd[f] = new Image(); im.onload = () => { im.ok = true; document.querySelectorAll(`.cr[data-hd="${f}"]`).forEach(e => { e.style.cssText = `--s:${e.style.getPropertyValue('--s')};${sprite(f, +e.dataset.j, 3)}`; }); }; im.onerror = () => delete hd[f]; im.src = 'escudos/' + f; }
+  const webp = /^[\w-]+\.webp$/, hd = {}, sprite = (f, j, n) => `background-image:url(${f});background-size:${n * 100}% ${n * 100}%;background-position:${j % n * 100 / (n - 1)}% ${Math.floor(j / n) * 100 / (n - 1)}%`;
+  const lamina = (k, n) => webp.test(n || '') ? Regiones.ruta(k, 'escudos/' + n) : '';
+  function wantHd(k, ix, s) {
+    const f = s * Math.max(1, window.devicePixelRatio || 1) > 112 ? lamina(k, catK(k)?.hd?.[Math.floor(ix / 9)]) : ''; if (!f) return '';
+    if (!hd[f]) { const im = hd[f] = new Image(); im.onload = () => { im.ok = true; document.querySelectorAll(`.cr[data-hd="${f}"]`).forEach(e => { e.style.cssText = `--s:${e.style.getPropertyValue('--s')};${sprite(f, +e.dataset.j, 3)}`; }); }; im.onerror = () => delete hd[f]; im.src = f; }
     return f;
   }
   function crest(ix, s = 32, c) {
-    const f = ix >= 0 ? S.cat?.sheets?.[Math.floor(ix / 36)] : '', j = ix % 36;
-    if (webp.test(f || '')) { const h = wantHd(ix, s); return `<span class="cr" aria-hidden="true"${h ? ` data-hd="${h}" data-j="${ix % 9}"` : ''} style="--s:${s}px;${h && hd[h].ok ? sprite(h, ix % 9, 3) : sprite(f, j, 6)}"></span>`; }
+    const q = Regiones.escudo(ix), f = q ? lamina(q.k, catK(q.k)?.sheets?.[Math.floor(q.i / 36)]) : '';
+    if (f) { ix = q.i; const j = ix % 36, h = wantHd(q.k, ix, s); return `<span class="cr" aria-hidden="true"${h ? ` data-hd="${h}" data-j="${ix % 9}"` : ''} style="--s:${s}px;${h && hd[h].ok ? sprite(h, ix % 9, 3) : sprite(f, j, 6)}"></span>`; }
     return `<span class="cr" aria-hidden="true" style="--s:${s}px"><svg viewBox="0 0 24 24"><path d="${SH}" fill="${c ? c[0] : 'var(--line)'}"/><path d="M12 1.800l8.600 3v6.400c0 5.500-3.700 9-8.600 11z" fill="${c ? c[1] || '#ffffff' : 'var(--s2)'}"/><path d="${SH}" fill="none" stroke="#fff" stroke-opacity="${c ? .8 : .3}" stroke-width="1.100"/></svg></span>`;
   }
-  // Escudo subido por el entrenador, para los equipos que no tienen uno en la RFFM
+  // Escudo subido por el entrenador, para los equipos que no tienen uno en su federación
   const logoOf = t => typeof t?.logo === 'string' && /^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/.test(t.logo) && crestOf(t) < 0 ? t.logo : '';
   const teamCrest = (t, s) => { const l = logoOf(t); return l ? `<span class="cr" aria-hidden="true" style="--s:${s}px;background-image:url(${l});background-size:contain;background-position:center"></span>` : crest(crestOf(t), s, colorsOf(t)); };
   const crestIn = (g, n, ix, s) => g?.own && n === g.own.rffm ? teamCrest(g.own, s) : crest(ix, s);
@@ -171,12 +184,13 @@
     const t = S.db.teams[s.teamId], us = `<div>${teamCrest(t, size)}<span>${esc(t?.name || T('Tu equipo'))}</span></div>`, them = `<div>${crest(rivalIx(s), size)}<span>${esc(s.rival || T('Rival sin indicar'))}</span></div>`, out = s.venue === 'Visitante', done = s.gf != null && s.gc != null, a = out ? s.gc : s.gf, b = out ? s.gf : s.gc;
     return `<div class="score">${out ? them : us}<span class="num ${done ? '' : 'v'}" style="height:${size}px;display:grid;place-items:center">${done ? `${esc(a)} : ${esc(b)}` : esc(s.time || T('contra'))}</span>${out ? us : them}</div>`;
   }
-  // ───────── Resultados y calendario de la RFFM. Cada archivo cal/NN.json trae varias ligas y se pide solo cuando hace falta
-  const cal = {}, memo = new WeakMap(), compOf = id => S.cat?.comps.find(c => c.id === id);
-  function fixtures(c, gid) {
-    if (!c || !Number.isInteger(c.cal)) return S.cat ? 'none' : 'load';
-    const k = c.cal;
-    if (!cal[k]) { cal[k] = 'load'; fetch(`cal/${pad(k)}.json`, { cache: 'no-cache' }).then(x => x.ok ? x.json() : Promise.reject()).then(d => cal[k] = d.g, () => cal[k] = 'err').then(() => { if (!S.D) render(); }); }
+  // ───────── Resultados y calendario de las federaciones. Cada archivo cal/NN.json trae varias ligas y se pide solo cuando hace falta
+  const cal = {}, memo = new WeakMap(), compOf = id => { if (!id || id === 'otra') return; const k = Regiones.de(id); carga(k); return catK(k)?.comps.find(c => c.id === id); };
+  const sinCat = id => { const q = CATS[Regiones.de(id)]; return typeof q === 'string' ? q : 'none'; };
+  function fixtures(c, gid, id = c?.id) {
+    if (!c || !Number.isInteger(c.cal)) return sinCat(id);
+    const reg = Regiones.de(c.id), k = reg + c.cal;
+    if (!cal[k]) { cal[k] = 'load'; fetch(Regiones.ruta(reg, `cal/${pad(c.cal)}.json`), { cache: 'no-cache' }).then(x => x.ok ? x.json() : Promise.reject()).then(d => cal[k] = d.g, () => cal[k] = 'err').then(() => { if (!S.D) render(); }); }
     return typeof cal[k] === 'string' ? cal[k] : cal[k][gid] || 'none';
   }
   function matches(k) {
@@ -186,7 +200,7 @@
     memo.set(k, l); return l;
   }
   const when = (a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'));
-  // Liga propia: los partidos guardados en el equipo, con la misma forma que los de la RFFM. La jornada puede ser un número, un texto («Semifinal») o faltar: entonces se agrupan por semana
+  // Liga propia: los partidos guardados en el equipo, con la misma forma que los de las federaciones. La jornada puede ser un número, un texto («Semifinal») o faltar: entonces se agrupan por semana
   const roundKey = g => g.j || (g.d ? 'w' + monday(g.d) : ''), roundName = k => /^\d+$/.test(k) ? T('Jornada {0}', k) : /^w\d{4}-/.test(k) ? T('Semana del {0}', range(k.slice(1), add(k.slice(1), 6))) : k || T('Sin fecha');
   function ownRounds(t) {
     const o = new Map(); for (const g of t.own?.games || []) if (g.a && g.b) { const k = roundKey(g), d = g.d || '9'; if (!o.has(k) || d < o.get(k)) o.set(k, d); }
@@ -212,7 +226,7 @@
   }
   const ownNames = t => [...new Set([...(t.own?.table || []).map(r => r.n), ...(t.own?.games || []).flatMap(g => [g.a, g.b])].filter(Boolean))];
   const ownGroup = t => ({ id: 'propia', name: t.group?.name || '', own: t, table: ownTable(t), teams: ownNames(t).map(n => [n, -1]) });
-  const allGames = t => isOwn(t) ? ownList(t) : matches(fixtures(compOf(t?.comp?.id), t?.group?.id)), calState = t => t.rffm && !isOwn(t) ? fixtures(compOf(t.comp?.id), t.group?.id) : '';
+  const allGames = t => isOwn(t) ? ownList(t) : matches(fixtures(compOf(t?.comp?.id), t?.group?.id, t?.comp?.id)), calState = t => t.rffm && !isOwn(t) ? fixtures(compOf(t.comp?.id), t.group?.id, t.comp?.id) : '';
   const teamGames = t => t?.rffm ? allGames(t).filter(m => m.a === t.rffm || m.b === t.rffm).sort(when) : [];
   const other = (t, m) => m.a === t.rffm ? m.b : m.a, coming = m => !m.done && (m.date >= today() || m.own && !m.date);
   // El partido oficial visto desde nuestro equipo, con la misma forma que una sesión
@@ -222,19 +236,20 @@
   function card(g, m, mine, t) {
     const ix = n => g?.own ? -1 : (g?.table || g?.teams || []).find(r => r[0] === n)?.[1] ?? -1, win = m.done && m.x !== m.y ? m.x > m.y ? 'a' : 'b' : '', own = t?.rffm && (m.a === t.rffm || m.b === t.rffm), ses = own && sessionOf(t, m);
     const row = (n, k) => `<span class="eq ${win && win !== k ? 'lo' : ''}">${crestIn(g, n, ix(n), 30)}<span>${esc(n)}</span></span>`, d = fmt(m.date, { weekday: 'short', day: 'numeric', month: 'short' });
-    const state = m.done ? '' : coming(m) ? m.moved ? T('Aplazado de la jornada {0}', m.n) : '' : m.own ? T('Sin resultado') : T('Sin resultado publicado');
+    const state = m.done ? '' : coming(m) ? m.moved ? T('Aplazado de la jornada {0}', m.n) : '' : m.own || soloCal(t?.comp || S.lg) ? T('Sin resultado') : T('Sin resultado publicado');
     return `<li class="mc ${mine && (m.a === mine || m.b === mine) ? 'me' : ''}"><div>${row(m.a, 'a')}${row(m.b, 'b')}</div>${m.done ? `<div class="sc num"><span class="${win === 'b' ? 'lo' : ''}">${esc(m.x)}</span><span class="${win === 'a' ? 'lo' : ''}">${esc(m.y)}</span></div>` : `<div class="wh">${!m.date ? `<span>${T('Sin fecha')}</span>` : `<span>${esc(m.time ? d : fmt(m.date, { weekday: 'long' }))}</span><b class="num">${esc(m.time || dShort(m.date))}</b>`}</div>`}
       <p><span class="tx">${esc([m.done ? [d, m.time].filter(Boolean).join(', ') : m.time || !m.date || !coming(m) ? '' : T('Hora por confirmar'), m.field, state].filter(Boolean).join(' · '))}</span>${own ? `<span class="acts">${m.date && m.date <= today() ? infLink(t, m, ses) : ''}${fxLink(t, m, ses)}</span>` : ''}</p></li>`;
   }
+  const soloCal = c => !!feder(c?.id ? c : { id: c?.comp })?.solo;
   const fxLink = (t, m, s, c = 'link') => s ? `<a class="${c}" href="#sesion-${esc(s.id)}">${T('Abrir sesión')}</a>` : `<button type="button" class="${c}" data-a="fx" data-tm="${esc(t.id)}" data-v="${m.ri}" data-i="${m.i}">${m.done || m.date < today() ? T('Anotar carga') : T('Preparar')}</button>`;
   const infLink = (t, m, s, c = 'link', l = T('informe')) => { const k = repOf(s); return k ? `<a class="${c}" href="#informe-${esc(s.id)}.${esc(k)}">${T('Ver {0}', l)}</a>` : `<button type="button" class="${c}" data-a="inf" ${s ? `data-id="${esc(s.id)}"` : `data-tm="${esc(t.id)}" data-v="${m.ri}" data-i="${m.i}"`}>${T('Hacer {0}', l)}</button>`; };
-  // Partidos de un equipo, por fecha: los de la RFFM y los que el entrenador ha apuntado por su cuenta, sin repetir
+  // Partidos de un equipo, por fecha: los de la federación y los que el entrenador ha apuntado por su cuenta, sin repetir
   function games(t) {
     const used = new Set(), l = teamGames(t).filter(m => m.date).map(m => { const o = asSession(t, m), ses = sessionOf(t, m); if (ses) used.add(ses.id); return { m, ses, date: m.date, field: m.field, o: ses ? { ...ses, date: m.date, time: m.time || ses.time, gf: ses.gf ?? o.gf, gc: ses.gc ?? o.gc, venue: ses.venue || o.venue } : o }; });
     for (const s of L('sessions')) if (s.type === 'm' && s.teamId === t.id && s.date && !used.has(s.id)) l.push({ ses: s, date: s.date, o: s });
     return l.map(g => ({ ...g, t, done: g.o.gf != null && g.o.gc != null })).sort((a, b) => when(a.o, b.o));
   }
-  const calNote = k => k === 'load' ? `<p class="note">${T('Cargando partidos…')}</p>` : k === 'err' ? `<p class="note">${T('No se han podido cargar los partidos.')} <button type="button" class="link" data-a="cal-retry">${T('Reintentar')}</button></p>` : `<p class="note">${T('La RFFM aún no ha publicado partidos de este grupo.')}</p>`;
+  const calNote = k => k === 'load' ? `<p class="note">${T('Cargando partidos…')}</p>` : k === 'err' ? `<p class="note">${T('No se han podido cargar los partidos.')} <button type="button" class="link" data-a="cal-retry">${T('Reintentar')}</button></p>` : `<p class="note">${T('La federación aún no ha publicado partidos de este grupo.')}</p>`;
 
   // Clasificación con escudos. Las columnas secundarias se pliegan cuando el panel es estrecho
   const zone = n => /descen/i.test(n) ? 'd' : /ascen/i.test(n) ? '' : 'o', run = f => `<span class="run" role="img" aria-label="${T('Últimos partidos, del más antiguo al más reciente: {0}', [...f].map(c => T({ G: 'ganado', E: 'empatado', P: 'perdido' }[c])).join(', '))}">${[...f].slice(-5).map(c => `<i class="${c}">${T(c)}</i>`).join('')}</span>`;
@@ -277,7 +292,7 @@
   function vStart() {
     const t = teams().length, k = L('keepers').length;
     return `<div class="band start"><div><h1>${t ? T('Ya tienes equipo. Ahora, tus porteros') : T('Crea tu cuaderno de porteros')}</h1><p>${T('Fichas con foto, sesiones, carga de cada entrenamiento y evaluaciones. Solo tú ves lo que guardas.')}</p></div>${goalArt}</div>
-    <div class="go"><div><span class="ti">${ic('shield')}</span><h2>${T('Tu equipo y su liga')}</h2><p>${T('Busca tu club en la RFFM. La app toma su escudo, sus colores, su clasificación y sus partidos. Si tu liga no está, la añades tú.')}</p>${btn('new-team', t ? T('Añadir otro equipo') : T('Crear equipo'), t ? '' : 'pri')}</div><div><span class="ti">${ic('gk')}</span><h2>${T('Tus porteros')}</h2><p>${T('Nombre completo, foto, dorsal y datos físicos de cada uno.')}</p>${btn('new-keeper', T('Añadir portero'), t && !k ? 'pri' : '')}</div><div><span class="ti">${ic('clip')}</span><h2>${T('Tu primera sesión')}</h2><p>${T('Parte de una plantilla, adjunta tus archivos y anota la carga al terminar.')}</p>${btn('new-session', T('Nueva sesión'), k ? 'pri' : '')}</div></div>
+    <div class="go"><div><span class="ti">${ic('shield')}</span><h2>${T('Tu equipo y su liga')}</h2><p>${T('Elige tu comunidad y busca tu club. La app toma su escudo, sus colores, su clasificación y sus partidos. Si tu liga no está, la añades tú.')}</p>${btn('new-team', t ? T('Añadir otro equipo') : T('Crear equipo'), t ? '' : 'pri')}</div><div><span class="ti">${ic('gk')}</span><h2>${T('Tus porteros')}</h2><p>${T('Nombre completo, foto, dorsal y datos físicos de cada uno.')}</p>${btn('new-keeper', T('Añadir portero'), t && !k ? 'pri' : '')}</div><div><span class="ti">${ic('clip')}</span><h2>${T('Tu primera sesión')}</h2><p>${T('Parte de una plantilla, adjunta tus archivos y anota la carga al terminar.')}</p>${btn('new-session', T('Nueva sesión'), k ? 'pri' : '')}</div></div>
     ${S.mode === 'demo' ? '' : `<p class="note">${T('¿Prefieres verlo funcionando antes?')} <button type="button" class="link" data-a="demo">${T('Explorar con datos de ejemplo')}</button></p>`}${WEB && S.mode !== 'demo' ? `<p class="note">${Nube.on ? T('Lo que guardes se copia solo. ¿Tienes también una copia de seguridad en un archivo?') : T('Lo que guardes se queda en este navegador. ¿Ya tienes una copia de seguridad?')} <button type="button" class="link" data-a="restore">${T('Restaurarla aquí')}</button></p>${Nube.on ? '' : iosNote()}` : ''}${nubeHome()}`;
   }
   // Semana a «off» semanas de la actual: la usan la portada (siempre la de hoy) y Microciclo
@@ -299,10 +314,10 @@
     ['cargas', 'cargas', T('A quién aflojar y a quién apretar'), T('Al terminar apuntas del 1 al 10 lo dura que ha sido. La app avisa cuando un portero sube mucho sobre su media de cuatro semanas.'), T('Pantalla de cargas con la situación de cada portero')],
     ['evaluacion', 'portero-k1', T('Cómo progresa cada portero'), T('Una ficha por portero con su foto, sus datos y 22 criterios del 1 al 10. Al repetir la evaluación ves qué ha mejorado desde la anterior.'), T('Pantalla de la evaluación de un portero, comparada con la anterior')],
     ['informe', 'informe', T('El informe de cada partido'), T('Sus acciones, cada gol en su sitio de la portería, los momentos clave y el mensaje para el portero. Todo en una página.'), T('Pantalla del informe de partido con los goles marcados en la portería')],
-    ['liga', 'liga', T('Tu liga, juegues donde juegues'), T('Si estás en la RFFM, tu clasificación, tus resultados y tus próximos partidos ya están dentro. Si no, los añades tú: pegas la tabla de tu federación o los escribes.'), T('Pantalla con la clasificación de una liga añadida por el entrenador')]];
+    ['liga', 'liga', T('Tu liga, juegues donde juegues'), T('Elige tu comunidad y tu club: la clasificación, los resultados y los próximos partidos ya están dentro. Si tu liga no está, la añades tú: pegas la tabla de tu federación o la escribes.'), T('Pantalla con la clasificación de una liga añadida por el entrenador')]];
   const faq = () => [
     [T('¿Es una suscripción?'), T('No. Pagas {0} una sola vez, sin cuotas ni renovaciones.', price())],
-    [T('¿Me sirve si no juego en la RFFM?'), T('Sí. Las ligas de la RFFM vienen ya cargadas. Para cualquier otra añades tú los partidos y la clasificación, y el resto de la app funciona igual. El ejemplo usa una liga inventada para que veas cómo queda.')],
+    [T('¿Está mi liga en la app?'), T('Están las ligas federadas de casi toda España y las nacionales de la RFEF, con sus grupos, equipos, resultados y próximas jornadas. De la Comunitat Valenciana están los equipos y el calendario, sin resultados, y falta Cataluña. Lo que no esté lo añades tú, y el resto de la app funciona igual. El ejemplo usa una liga inventada para que veas cómo queda.')],
     [T('¿En qué dispositivos funciona?'), T('En el móvil, la tableta y el ordenador, desde el navegador. No hay que buscarla en ninguna tienda, y puedes ponerla en la pantalla de inicio como una app más. Con tu correo y tu código la abres en todos los tuyos.')],
     [T('¿Funciona sin cobertura?'), T('Sí. Después de abrirla una vez con tu código, funciona sin conexión en ese dispositivo. Los resultados y las clasificaciones se quedan como la última vez que hubo red.')],
     [T('¿Quién ve los datos de mis porteros?'), T('Tú. Se guardan en tu dispositivo, no en GK LAB. Si activas la copia automática, salen de él ya cifrados y puedes borrar esa copia cuando quieras.')],
@@ -390,7 +405,7 @@
     const s = S.db.sessions[id]; if (!s) return missing(T('Esta sesión ya no está en tu cuaderno.'), '#sesiones', T('Ver sesiones'));
     const pl = (s.rpeT || 0) * (s.dur || 0), v = sLoad(s), ps = Object.entries(s.players || {}).filter(([k]) => S.db.keepers[k]);
     const m = s.type === 'm', top = head(esc(ttl(s) || TYPES[s.type]), esc([dLong(s.date), s.time, m ? '' : teamName(s.teamId), T(s.venue), s.md].filter(Boolean).join(' · ')), btn('edit-session', pending({ ...s }) ? T('Registrar carga') : T('Editar'), 'pri', `data-id="${esc(id)}"`) + btn('dup-session', T('Duplicar'), '', `data-id="${esc(id)}"`));
-    const of = official(s); return top + (m ? `<div class="band">${score(of ? { ...s, gf: of.gf, gc: of.gc, venue: s.venue || of.venue } : s, 104)}${of ? `<p class="mute" style="text-align:center;max-width:none">${isOwn(S.db.teams[s.teamId]) ? T('Resultado guardado en tu liga') : T('Resultado publicado en rffm.es')}</p>` : ''}</div>` : '')
+    const of = official(s); return top + (m ? `<div class="band">${score(of ? { ...s, gf: of.gf, gc: of.gc, venue: s.venue || of.venue } : s, 104)}${of ? `<p class="mute" style="text-align:center;max-width:none">${isOwn(S.db.teams[s.teamId]) ? T('Resultado guardado en tu liga') : T('Resultado publicado en {0}', esc(feder(S.db.teams[s.teamId].comp).host))}</p>` : ''}</div>` : '')
       + `<div class="cols"><section class="sec">${(s.tags || []).length ? `<div class="row" style="justify-content:flex-start">${s.tags.map(t => `<span class="tag">${esc(T(t))}</span>`).join('')}</div>` : ''}
       ${(s.ex || []).length ? `<div class="row"><h2>${T('Ejercicios')}</h2>${s.ex.some(e => +e.min) ? `<span class="mute">${s.ex.reduce((a, e) => a + (+e.min || 0), 0)} min</span>` : ''}</div><ul class="list">${s.ex.map(e => `<li><div class="li" style="display:grid;grid-template-columns:${s.ex.some(e => +e.min) ? '52px ' : ''}minmax(0,1fr) auto;gap:14px;padding:13px 0;align-items:baseline">${s.ex.some(e => +e.min) ? `<b class="num" style="font-size:22px">${+e.min ? esc(e.min) + '’' : '–'}</b>` : ''}<span><b style="font-weight:620">${esc(e.n)}</b>${e.d ? `<span class="mute">${esc(e.d)}</span>` : ''}</span><small class="mute" style="text-align:end">${esc([e.s && e.r ? `${e.s} × ${e.r}` : '', T(e.i && e.i + '#int')].filter(Boolean).join(' · '))}</small></div>${figure(e.fig, e.n)}</li>`).join('')}</ul>` : m ? (s.notes || (s.files || []).length ? '' : `<div class="row"><h2>${T('Notas')}</h2></div><p class="note">${T('Sin notas ni archivos de este partido.')}</p>`) : `<p class="note">${T('Esta sesión no tiene ejercicios anotados.')}</p>`}
       ${s.notes ? `<h3>${T('Notas')}</h3><p style="white-space:pre-wrap">${esc(s.notes)}</p>` : ''}${(s.files || []).length ? `<h3>${T('Archivos')}</h3><div class="files">${s.files.map((f, i) => fileCard(f, i)).join('')}</div>` : ''}</section>
@@ -474,29 +489,29 @@
       + (ks.length ? `<div class="sec"><table class="heat"><thead><tr><th>${T('Portero')}</th>${BLOCKS.map(b => `<th>${b.s}</th>`).join('')}<th>${T('Media#nota')}</th><th class="opt">${T('Fecha')}</th><th class="opt"></th></tr></thead><tbody>${ks.map(k => { const e = evalsOf(k.id)[0]; return `<tr><th><a href="#portero-${esc(k.id)}">${pic(k, 'av')}${esc(k.name)}</a></th>${BLOCKS.map(b => { const v = blockAvg(e, b); return `<td style="${heat(v)}">${nf(v, 1)}</td>`; }).join('')}<td style="background:none;font-size:18px">${nf(total(e), 1)}</td><td class="opt" style="background:none;font-weight:400;font-size:15px">${e ? esc(dShort(e.date)) : T('Pendiente')}</td><td class="opt" style="background:none">${btn('new-eval', T('Evaluar'), '', `data-id="${esc(k.id)}"`)}</td></tr>`; }).join('')}</tbody></table></div>
       <section class="sec"><div class="row"><h2>${T('Historial')}</h2></div><ul class="list">${L('evals').filter(e => ks.some(k => k.id === e.keeperId)).sort(byDate).slice(0, 20).map(e => `<li><button type="button" class="li" data-a="edit-eval" data-id="${esc(e.id)}"><span class="day"><b>${+e.date.slice(8)}</b><small>${esc(fmt(e.date, { month: 'short' }))}</small></span><span><b>${esc(S.db.keepers[e.keeperId]?.name)}</b><small class="mute">${esc([T(e.context), e.goal ? (T('Objetivo:') + ' ') + e.goal : ''].filter(Boolean).join(' · '))}</small></span><b class="k tn">${nf(total(e), 1)}</b></button></li>`).join('') || `<li><p class="mute" style="padding:14px 6px">${T('Todavía no hay evaluaciones.')}</p></li>`}</ul></section>` : `<p class="note">${T('Añade primero a tus porteros para poder evaluarlos.')}</p>`);
   }
-  const catGroup = t => { if (isOwn(t)) return ownGroup(t); const c = S.cat?.comps.find(c => c.id === t.comp?.id); return c?.groups.find(g => g.id === t.group?.id); };
+  const catGroup = t => { if (isOwn(t)) return ownGroup(t); return compOf(t.comp?.id)?.groups.find(g => g.id === t.group?.id); };
   const TY = { 'Fútbol 11': 1, 'Fútbol 7': 2, 'Fútbol sala': 3, 'Fútbol 5': 4 }, fold = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.'"]/g, '').replace(/\s+/g, ' ');
   const inGroup = g => (g?.table || g?.teams || []).map(r => r[0]);
-  const link = t => { if (isOwn(t)) return Liga.url(t.own?.url); const g = catGroup(t); return 'https://www.rffm.es/competicion/clasificaciones' + (g && S.cat.live ? '?' + new URLSearchParams({ temporada: S.cat.sid, tipojuego: TY[t.comp.type] || 1, competicion: t.comp.id, grupo: g.id }) : ''); };
+  const link = t => { if (isOwn(t)) return Liga.url(t.own?.url); const g = catGroup(t), f = feder(t.comp); return f.web + (f.k === 'mad' && g && CATS.mad.live ? '?' + new URLSearchParams({ temporada: CATS.mad.sid, tipojuego: TY[t.comp.type] || 1, competicion: t.comp.id, grupo: g.id }) : ''); };
   // Búsqueda por club o equipo en todos los grupos
-  let teamIx = null;
-  function findTeams(q) {
-    teamIx ||= S.cat.comps.flatMap(c => c.groups.flatMap(g => (g.table || g.teams).map(([n, x]) => ({ c, g, n, x, k: fold(n) + ' ' + fold(c.name + ' ' + c.cat + ' ' + c.type) }))));
-    const w = fold(q).split(' ').filter(Boolean); return teamIx.filter(x => w.every(p => x.k.includes(p)));
+  const teamIxs = {};
+  function findTeams(q, k) {
+    const teamIx = teamIxs[k] ||= catK(k).comps.flatMap(c => c.groups.flatMap(g => (g.table || g.teams).map(([n, x]) => ({ c, g, n, x, k: fold(n) + ' ' + fold(c.name + ' ' + c.cat + ' ' + c.type) }))));
+    const w = fold(q).split(' ').filter(Boolean), l = []; teamIx.forEach((x, i) => { if (w.every(p => x.k.includes(p))) l.push({ ...x, i }); }); return l;
   }
   function standing(t) {
-    const g = catGroup(t); if (!g?.table) return null; const i = g.table.findIndex(r => r[0] === t.rffm), me = g.table[i];
-    if (!me || !me[2]) return { g, i };
-    const pace = r => r[2] ? r[7] / r[2] : Infinity; return { g, i, me, gc: pace(me), rank: g.table.filter(r => pace(r) < pace(me) - 1e-9).length + 1 };
+    const g = catGroup(t); if (!g?.table) return null; const f = isOwn(t) ? null : feder(t.comp), i = g.table.findIndex(r => r[0] === t.rffm), me = g.table[i];
+    if (!me || !me[2]) return { g, i, f };
+    const pace = r => r[2] ? r[7] / r[2] : Infinity; return { g, i, f, me, gc: pace(me), rank: g.table.filter(r => pace(r) < pace(me) - 1e-9).length + 1 };
   }
-  const standPanel = st => `<section class="sec"><div class="row"><h2>${T('Clasificación')}</h2><span class="mute">${st.g.own ? st.g.own.own?.table?.length ? T('Escrita por ti') : T('Calculada con los resultados que has añadido') : st.g.day ? T('Jornada {0}, datos de rffm.es del {1}', esc(st.g.day), esc(dataDay())) : T('Datos de rffm.es del {0}', esc(dataDay()))}</span></div>${table(st)}${st.g.zones ? `<div class="key">${[...new Set(st.g.zones)].filter(Boolean).map(z => `<span><i style="width:4px;height:18px;background:var(--${{ d: 'hot', o: 'mute' }[zone(z)] || 'lnk'})"></i>${esc(T(z))}</span>`).join('')}</div>` : ''}</section>`;
+  const standPanel = st => `<section class="sec"><div class="row"><h2>${T('Clasificación')}</h2><span class="mute">${st.g.own ? st.g.own.own?.table?.length ? T('Escrita por ti') : T('Calculada con los resultados que has añadido') : st.g.day ? T('Jornada {0}, datos de {1} del {2}', esc(st.g.day), esc(st.f?.host || ''), esc(dataDay(st.f))) : T('Datos de {0} del {1}', esc(st.f?.host || ''), esc(dataDay(st.f)))}</span></div>${table(st)}${st.g.zones ? `<div class="key">${[...new Set(st.g.zones)].filter(Boolean).map(z => `<span><i style="width:4px;height:18px;background:var(--${{ d: 'hot', o: 'mute' }[zone(z)] || 'lnk'})"></i>${esc(T(z))}</span>`).join('')}</div>` : ''}</section>`;
   function vTeams() {
     const ts = teams(), t = active(), dot = a => a.filter(Boolean).map((x, i, l) => `<span class="nw">${esc(x)}${i < l.length - 1 ? '&nbsp;·' : ''}</span>`).join(' ');
-    if (!t) return head(T('Mi equipo'), S.cat ? T('Competiciones de la RFFM, temporada {0}. Datos del {1}.', esc(S.cat.season), esc(dataDay())) : '', btn('new-team', ic('plus') + T('Añadir equipo'), 'pri'))
+    if (!t) return head(T('Mi equipo'), '', btn('new-team', ic('plus') + T('Añadir equipo'), 'pri'))
       + (ts.length ? `<div class="tcs">${ts.map(x => { const q = standing(x); return `<button type="button" data-a="team" data-v="${esc(x.id)}">${teamCrest(x, 48)}<span><b>${esc(x.name)}</b><small>${esc([x.comp?.name, x.group?.name].filter(Boolean).join(', ') || T('Sin liga'))}</small></span><span class="num">${q?.me ? Idioma.ord(q.i + 1) : ''}</span></button>`; }).join('')}</div>` : `<p class="note">${T('Crea tu primer equipo y asígnale su categoría, división y grupo.')}</p>`);
     const st = standing(t), me = st?.me, gk = calState(t), own = isOwn(t), url = t.comp?.name ? link(t) : '', gs = games(t), d = today(), next = gs.find(g => g.date >= d && !g.done), last = gs.filter(g => g.done || g.date < d && (g.ses || diff(d, g.date) < 11)).at(-1);
     const box = (h, g, no) => `<section class="sec next"><div class="row"><h2>${h}</h2>${g ? `<span class="mute">${esc(ttl(g.o))}</span>` : ''}</div>${g ? `<div>${score(g.o, 76)}<p class="mute">${esc([dLong(g.date), g.o.time ? g.done ? g.o.time : '' : T('hora por confirmar'), g.field || T(g.o.venue), g.date < d && !g.done ? own ? T('sin resultado') : T('sin resultado publicado') : ''].filter(Boolean).join(' · '))}</p></div><div class="row">${g.date <= d ? infLink(t, g.m, g.ses, 'b pri', T('informe de partido')) : ''}${fxLink(t, g.m, g.ses, g.date <= d ? 'b' : 'b pri')}</div>` : `<p class="note">${no}</p>`}</section>`;
-    return `<div class="band id"><div class="club">${teamCrest(t, 128)}<div><h1>${esc(t.name)}</h1><p class="mute" style="margin-top:7px">${esc(t.rffm || t.club || '')}</p><p>${dot([t.comp?.name, t.group?.name, T(t.comp?.type), t.season]) || T('Sin competición asignada')}</p></div><div class="row">${btn('edit-team', T('Editar equipo'), 'pri', `data-id="${esc(t.id)}"`)}${own ? btn('league', T('Partidos y clasificación'), '', `data-id="${esc(t.id)}"`) : ''}${url ? `<a class="b" href="${esc(url)}" target="_blank" rel="noopener">${own ? T('Abrir enlace') : T('Abrir en rffm.es')}</a>` : ''}${btn('new-team', ic('plus') + T('Añadir equipo'))}</div></div>
+    return `<div class="band id"><div class="club">${teamCrest(t, 128)}<div><h1>${esc(t.name)}</h1><p class="mute" style="margin-top:7px">${esc(t.rffm || t.club || '')}</p><p>${dot([t.comp?.name, t.group?.name, T(t.comp?.type), t.season]) || T('Sin competición asignada')}</p></div><div class="row">${btn('edit-team', T('Editar equipo'), 'pri', `data-id="${esc(t.id)}"`)}${own ? btn('league', T('Partidos y clasificación'), '', `data-id="${esc(t.id)}"`) : ''}${url ? `<a class="b" href="${esc(url)}" target="_blank" rel="noopener">${own ? T('Abrir enlace') : T('Abrir en {0}', esc(feder(t.comp).host))}</a>` : ''}${btn('new-team', ic('plus') + T('Añadir equipo'))}</div></div>
         ${me ? `<div class="kpis"><div>${T('Posición')}<b>${Idioma.ord(st.i + 1)}<small>${T('de {0}', st.g.table.length)}</small></b></div><div>${T('Puntos')}<b>${esc(me[8])}<small>${T('en {0}', plu(me[2], 'partido'))}</small></b></div><div>${T('Goles encajados por partido')}<b>${nf(st.gc, 2)}<small>${st.rank === 1 ? T('1.º menos goleado') : T('{0} menos goleado', Idioma.ord(st.rank))}</small></b></div><div>${T('Últimos partidos')}<b>${run(String(me[9] || '').replace(/[^GEP]/g, ''))}</b></div></div>` : ''}</div>`
       + (own && !t.own?.games?.length && !t.own?.table?.length ? ownEmpty(t) : '') + (!gs.length && (gk === 'load' || gk === 'err') ? calNote(gk) : own && !gs.length ? '' : `<div class="cols two">${box(T('Último partido'), last, T('Todavía no hay ningún partido jugado.'))}${box(T('Próximo partido'), next, T('No hay ningún partido por jugar.'))}</div>`);
   }
@@ -571,23 +586,28 @@
       + sec(T('La copia automática'), T('Es opcional y la activas tú. Guarda tu cuaderno en la Unión Europea, en servidores que Cloudflare pone a GK LAB. Los archivos adjuntos a las sesiones no se copian.'), T('Se cifra en tu dispositivo con una clave que sale de tu código de acceso. Los servidores reciben datos ilegibles, y GK LAB no los abre ni los usa para nada más. Tu código está también en el recibo de tu compra: guárdalo bien, porque quien tenga tu correo y tu código puede abrir tu cuaderno.'), T('Sobre los datos de tus porteros decides tú: eres quien responde ante ellos y sus familias, y GK LAB los guarda por encargo tuyo. Si activas la copia, encárgate de que lo sepan.'), T('Puedes borrarla en Ajustes en cualquier momento. Se borra sola tras 24 meses sin abrir la app, o a los 30 días si se devuelve la compra.')) + '</div>';
   }
 
-  const dataDay = () => S.cat ? fmt(S.cat.updated, { day: 'numeric', month: 'long' }) : '';
-  function pickLeague(comp, group, me) { const c = compOf(comp) || S.cat.comps[0]; S.lg = { comp: c.id, group: c.groups.some(g => g.id === group) ? group : c.groups[0].id, me: me || '', tab: S.lg?.tab || 'res', r: null, more: 3 }; }
+  const dataDay = f => { const c = f ? catK(f.k) : S.cat; return c ? fmt(c.updated, { day: 'numeric', month: 'long' }) : ''; };
+  function pickLeague(comp, group, me) { const c = S.cat.comps.find(c => c.id === comp) || S.cat.comps[0]; S.lg = { reg: S.reg, comp: c.id, group: c.groups.some(g => g.id === group) ? group : c.groups[0].id, me: me || '', tab: S.lg?.tab || 'res', r: null, more: 3 }; }
   function vLeague() {
     const t = active(); if (!S.lg && isOwn(t)) S.lg = { own: true, tab: 'res', r: null, more: 3 };
-    if (!S.cat && !S.lg?.own) return head(T('Resultados'), '') + `<p class="note">${T('Cargando las ligas de la RFFM…')}</p>`;
-    if (!S.lg) pickLeague(t?.comp?.id, t?.group?.id, t?.rffm); if (S.tab) { S.lg.tab = S.tab; S.lg.r = null; S.tab = ''; }
-    const q = S.lg, own = q.own ? t : null, C = S.cat?.comps || [], c = own ? own.comp : compOf(q.comp), g = own ? ownGroup(own) : c.groups.find(x => x.id === q.group), k = own ? 'none' : fixtures(c, g.id), ms = own ? ownList(own) : matches(k), rounds = own ? ownRounds(own) : typeof k === 'string' ? [] : k.r.map(x => x[0] + ''), mine = own ? own.rffm : q.me || (t?.group?.id === g.id ? t.rffm : ''), hits = (S.lq || '').trim().length > 2 ? findTeams(S.lq.trim()) : null;
+    // Se abre por la comunidad del equipo activo; si no hay, por la última que se miró
+    S.lg ||= { reg: t?.comp?.id ? Regiones.de(t.comp.id) : S.reg, comp: t?.comp?.id, group: t?.group?.id, me: t?.rffm, nuevo: true };
+    if (!S.lg.own) {
+      mira(S.lg.reg); if (!S.cat) return head(T('Resultados'), '') + `<section class="sec"><div class="fields">${eligeReg('lg-reg', S.reg)}</div></section>${catNote(S.reg)}`;
+      if (S.lg.nuevo) { const { comp, group, me, tab } = S.lg; pickLeague(comp, group, me); if (tab) S.lg.tab = tab; }
+    }
+    if (S.tab) { S.lg.tab = S.tab; S.lg.r = null; S.tab = ''; }
+    const q = S.lg, own = q.own ? t : null, C = S.cat?.comps || [], c = own ? own.comp : compOf(q.comp), g = own ? ownGroup(own) : c.groups.find(x => x.id === q.group), k = own ? 'none' : fixtures(c, g.id), ms = own ? ownList(own) : matches(k), rounds = own ? ownRounds(own) : typeof k === 'string' ? [] : k.r.map(x => x[0] + ''), mine = own ? own.rffm : q.me || (t?.group?.id === g.id ? t.rffm : ''), hits = !own && (S.lq || '').trim().length > 2 ? findTeams(S.lq.trim(), S.reg) : null;
     const sel = (id, l, list, v) => `<label>${l}<select id="${id}">${opt(list, v)}</select></label>`, types = [...new Set(C.map(x => x.type))], cats = [...new Set(C.filter(x => x.type === c.type).map(x => x.cat))];
-    const top = own ? `<section class="sec"><div class="row own"><div><h2>${esc(c.name || T('Tu liga'))}</h2><p class="mute">${esc([g.name, own.season].filter(Boolean).join(' · '))}</p></div><div class="row">${btn('league', T('Editar partidos y tabla'), 'pri', `data-id="${esc(own.id)}"`)}${own.own?.auto ? btn('own-sync', S.busy ? T('Leyendo…') : T('Actualizar desde el enlace'), '', S.busy ? 'disabled' : '') : ''}${C.length ? `<button type="button" class="link" data-a="lg-rffm">${T('Ver ligas de la RFFM')}</button>` : ''}</div></div></section>` : `<section class="sec"><div class="fields lgf">${sel('lg-ty', T('Modalidad'), types.map(x => [x, T(x)]), c.type)}${sel('lg-cat', T('Categoría'), cats.map(x => [x, x]), c.cat)}${sel('lg-comp', T('División'), C.filter(x => x.type === c.type && x.cat === c.cat).map(x => [x.id, x.name]), c.id)}${sel('lg-group', T('Grupo'), c.groups.map(x => [x.id, x.name]), g.id)}</div>
-      <div class="row"><input id="lq" type="search" placeholder="${T('O busca un club')}" aria-label="${T('Buscar un club en todas las ligas')}" value="${esc(S.lq || '')}" style="flex:1 1 220px;width:auto">${isOwn(t) ? btn('lg-mine', teamCrest(t, 24) + T('Volver a mi liga')) : t?.group?.id && t.group.id !== g.id && compOf(t.comp?.id) ? btn('lg-mine', teamCrest(t, 24) + T('Volver a mi grupo')) : ''}</div>
-      ${hits ? `<div class="hits"><h3 style="padding-inline:0">${hits.length ? plu(hits.length, 'equipo') + (hits.length > 40 ? T('. Escribe algo más para acotar') : '') : T('Ningún equipo coincide.')}</h3><div class="opts">${hits.slice(0, 40).map(x => `<button type="button" data-a="lhit" data-i="${teamIx.indexOf(x)}">${crest(x.x, 36)}<span>${esc(x.n)}<br><small>${esc([x.c.name, x.g.name, T(x.c.type)].join(' · '))}</small></span></button>`).join('')}</div></div>` : ''}</section>`;
-    const tabs = `<div class="row" style="justify-content:space-between"><div class="seg" role="group" aria-label="${T('Qué ver')}">${[['res', T('Resultados')], ['prox', T('Próximas jornadas')], ['tab', T('Clasificación')]].map(([v, l]) => `<button type="button" data-a="lg-tab" data-v="${v}" aria-pressed="${q.tab === v}">${l}</button>`).join('')}</div>${own ? link(own) ? `<a class="link" href="${esc(link(own))}" target="_blank" rel="noopener">${T('Abrir enlace')}</a>` : '' : `<a class="link" href="${esc(link({ comp: c, group: g }))}" target="_blank" rel="noopener">${T('Abrir en rffm.es')}</a>`}</div>`;
+    const top = own ? `<section class="sec"><div class="row own"><div><h2>${esc(c.name || T('Tu liga'))}</h2><p class="mute">${esc([g.name, own.season].filter(Boolean).join(' · '))}</p></div><div class="row">${btn('league', T('Editar partidos y tabla'), 'pri', `data-id="${esc(own.id)}"`)}${own.own?.auto ? btn('own-sync', S.busy ? T('Leyendo…') : T('Actualizar desde el enlace'), '', S.busy ? 'disabled' : '') : ''}<button type="button" class="link" data-a="lg-rffm">${T('Ver las ligas federadas')}</button></div></div></section>` : `<section class="sec"><div class="fields lgf">${eligeReg('lg-reg', S.reg)}${sel('lg-ty', T('Modalidad'), types.map(x => [x, T(x)]), c.type)}${sel('lg-cat', T('Categoría'), cats.map(x => [x, x]), c.cat)}${sel('lg-comp', T('División'), C.filter(x => x.type === c.type && x.cat === c.cat).map(x => [x.id, x.name]), c.id)}${sel('lg-group', T('Grupo'), c.groups.map(x => [x.id, x.name]), g.id)}</div>
+      <div class="row"><input id="lq" type="search" placeholder="${T('O busca un club')}" aria-label="${T('Buscar un club en todas las ligas')}" value="${esc(S.lq || '')}" style="flex:1 1 220px;width:auto">${isOwn(t) ? btn('lg-mine', teamCrest(t, 24) + T('Volver a mi liga')) : t?.group?.id && t.group.id !== g.id && t.comp?.id ? btn('lg-mine', teamCrest(t, 24) + T('Volver a mi grupo')) : ''}</div>
+      ${hits ? `<div class="hits"><h3 style="padding-inline:0">${hits.length ? plu(hits.length, 'equipo') + (hits.length > 40 ? T('. Escribe algo más para acotar') : '') : T('Ningún equipo coincide.')}</h3><div class="opts">${hits.slice(0, 40).map(x => `<button type="button" data-a="lhit" data-i="${x.i}">${crest(x.x, 36)}<span>${esc(x.n)}<br><small>${esc([x.c.name, x.g.name, T(x.c.type)].join(' · '))}</small></span></button>`).join('')}</div></div>` : ''}</section>`;
+    const tabs = `<div class="row" style="justify-content:space-between"><div class="seg" role="group" aria-label="${T('Qué ver')}">${[['res', T('Resultados')], ['prox', T('Próximas jornadas')], ['tab', T('Clasificación')]].map(([v, l]) => `<button type="button" data-a="lg-tab" data-v="${v}" aria-pressed="${q.tab === v}">${l}</button>`).join('')}</div>${own ? link(own) ? `<a class="link" href="${esc(link(own))}" target="_blank" rel="noopener">${T('Abrir enlace')}</a>` : '' : `<a class="link" href="${esc(link({ comp: c, group: g }))}" target="_blank" rel="noopener">${T('Abrir en {0}', esc(feder(c).host))}</a>`}</div>`;
     const list = a => `<ul class="ms">${a.slice().sort(when).map(m => card(g, m, mine, own || t?.group?.id === g.id ? t : null)).join('')}</ul>`, span = a => { const d = a.map(m => m.date).filter(Boolean).sort(); return d.length ? d[0] === d.at(-1) ? dLong(d[0]) : T('del {0}', range(d[0], d.at(-1))) : ''; };
     const rest = ri => { const x = typeof k === 'string' ? null : k.r[ri]?.[3]; return x?.length ? `<p class="mute small">${x.length === 1 ? T('Descansa') : T('Descansan')}: ${x.map(i => esc(k.t[i])).join(', ')}</p>` : ''; };
     let body;
     if (own && !ms.length && !g.table) body = ownEmpty(own);
-    else if (q.tab === 'tab') { const st = standing(own || { comp: c, group: g, rffm: mine }); body = st ? standPanel(st) : own ? `<p class="note">${T('Aún no hay clasificación. Escríbela o pégala, o añade los resultados de todos los equipos del grupo y se calcula sola.')} <button type="button" class="link" data-a="league" data-id="${esc(own.id)}">${T('Añadirla')}</button></p>` : `<p class="note">${T('La RFFM no publica la clasificación de este grupo.')}</p>`; }
+    else if (q.tab === 'tab') { const st = standing(own || { comp: c, group: g, rffm: mine }); body = st ? standPanel(st) : own ? `<p class="note">${T('Aún no hay clasificación. Escríbela o pégala, o añade los resultados de todos los equipos del grupo y se calcula sola.')} <button type="button" class="link" data-a="league" data-id="${esc(own.id)}">${T('Añadirla')}</button></p>` : `<p class="note">${S.cat && Regiones.por[S.reg].solo ? T('De esta federación la app tiene los equipos y el calendario. La clasificación y los resultados están en su web.') : T('La federación no publica la clasificación de este grupo.')}</p>`; }
     else if (own && !ms.length) body = `<p class="note">${T('Aún no has añadido partidos.')} <button type="button" class="link" data-a="league" data-id="${esc(own.id)}">${T('Añadir partidos')}</button></p>`;
     else if (!ms.length) body = calNote(k);
     else if (q.tab === 'res') {
@@ -597,7 +617,7 @@
       const by = {}, late = ms.filter(m => coming(m) && m.moved); ms.filter(m => coming(m) && !m.moved).forEach(m => (by[m.ri] ??= []).push(m)); const rs = Object.entries(by);
       body = (late.length ? `<section class="sec"><div class="row"><h2>${T('Partidos aplazados')}</h2><span class="mute">${esc(span(late))}</span></div>${list(late)}</section>` : '') + (rs.length ? rs.slice(0, q.more).map(([ri, a]) => `<section class="sec"><div class="row"><h2>${esc(roundName(rounds[ri]))}</h2><span class="mute">${esc(/^w/.test(rounds[ri]) ? '' : span(a))}</span></div>${list(a)}${rest(ri)}</section>`).join('') + (rs.length > q.more ? `<div>${btn('lg-more', T('Ver más jornadas (quedan {0})', rs.length - q.more))}</div>` : '') : late.length ? '' : `<p class="note">${T('No quedan partidos por jugar en este grupo.')}</p>`);
     }
-    return head(T('Resultados'), own ? T('La liga de tu equipo, con los datos que has añadido tú.') : T('Todas las categorías de la RFFM, temporada {0}. Datos del {1}.', esc(S.cat.season), esc(dataDay()))) + (own && !ms.length && !g.table ? top + body : top + tabs + body);
+    return head(T('Resultados'), own ? T('La liga de tu equipo, con los datos que has añadido tú.') : T('{0}: todas las categorías, temporada {1}. Datos del {2}.', esc(nombreReg(S.reg)), esc(S.cat.season), esc(dataDay()))) + (own && !ms.length && !g.table ? top + body : top + tabs + body);
   }
 
   // ───────── Editores. S.D = { k: tipo, id, d: borrador, dirty }
@@ -618,13 +638,13 @@
         <div class="fields"><div class="span">${F('name', T('Nombre completo'), 'text', 'required autocomplete="off" maxlength="90"')}</div>${Sel('teamId', T('Equipo'), teams().map(t => [t.id, t.name]), T('Sin equipo'))}${F('num', T('Dorsal'), 'number', 'min="0" max="99"')}${F('birth', T('Fecha de nacimiento'), 'date')}${Sel('foot', T('Pie dominante'), FOOT.map(x => [x, T(x)]), T('Sin indicar'))}${F('height', T('Altura (cm)'), 'number', 'min="80" max="230"')}${F('span', T('Envergadura (cm)'), 'number', 'min="80" max="250"')}${F('weight', T('Peso (kg)'), 'number', 'min="15" max="150" step="0.1"')}${Sel('avail', T('Estado'), Object.entries(AVAIL))}${Area('notes', T('Notas'), T('Historial, lesiones, hábitos, acuerdos…'))}</div></div>` + foot(id, T('Borrar portero'));
     },
     team() {
-      const { id, d } = S.D, C = S.cat?.comps || [], ty = [...new Set(C.map(c => c.type))], cats = [...new Set(C.filter(c => c.type === d.ftype).map(c => c.cat))], q = (S.D.cq || '').trim(), mine = isOwn(d), hits = q.length > 2 && C.length ? findTeams(q) : null, list = C.filter(c => c.type === d.ftype && c.cat === d.fcat), sel = C.find(c => c.id === d.comp?.id), g = sel?.groups.find(g => g.id === d.group?.id);
+      const { id, d } = S.D, reg = S.D.reg ||= Regiones.ultima, K = catK(reg), C = K?.comps || [], ty = [...new Set(C.map(c => c.type))], cats = [...new Set(C.filter(c => c.type === d.ftype).map(c => c.cat))], q = (S.D.cq || '').trim(), mine = isOwn(d), hits = q.length > 2 && C.length ? findTeams(q, reg) : null, list = C.filter(c => c.type === d.ftype && c.cat === d.fcat), sel = C.find(c => c.id === d.comp?.id), g = sel?.groups.find(g => g.id === d.group?.id);
       return head(id ? T('Editar equipo') : T('Nuevo equipo'), mine ? T('Escribe la competición en la que juega. Sus partidos y resultados los añades tú.') : T('Selecciona la categoría, la división y el grupo en los que compite.'))
-        + (C.length ? `<div><div class="seg" role="group" aria-label="${T('Dónde compite')}">${[['fown', T('Liga de la RFFM'), !mine], ['fother', T('Otra liga'), mine]].map(([a, l, on]) => `<button type="button" data-a="${a}" aria-pressed="${on}">${l}</button>`).join('')}</div></div>` : '')
-        + (mine ? `<section class="sec"><h2>${T('Tu liga')}</h2><p class="mute">${T('Para cualquier federación, torneo o liga que no esté en la app. Después de guardar podrás añadir sus partidos, sus resultados y la clasificación.')}</p><div class="fields">${F('comp.name', T('Competición'), 'text', `maxlength="90" placeholder="${T('Primera Cadete')}"`)}${F('group.name', T('Grupo'), 'text', `maxlength="60" placeholder="${T('Grupo 5')}"`)}${F('season', T('Temporada'), 'text', 'maxlength="12"')}<div class="span">${F('own.url', T('Enlace de los partidos y resultados'), 'text', 'inputmode="url" autocapitalize="off" spellcheck="false" maxlength="600" placeholder="https://"', T('La página de tu federación o una hoja de cálculo compartida. La tendrás a un toque desde Mi equipo y Resultados.'))}</div></div></section>` : `<div class="rffm"><header>${crest(crestOf(d), 52)}<h2 id="o-ch">${esc(d.comp?.name || T('Competición RFFM'))}${d.group?.name ? ', ' + esc(d.group.name.toLowerCase()) : ''}</h2><small>${S.cat ? T('Temporada {0}', esc(S.cat.season)) : ''}</small></header>
-        ${C.length ? `<div style="padding:12px;display:flex;flex-wrap:wrap;gap:10px">${ty.length > 1 ? `<div class="seg">${ty.map(t => `<button type="button" data-a="ftype" data-v="${esc(t)}" aria-pressed="${t === d.ftype}">${esc(T(t))}</button>`).join('')}</div>` : ''}<input id="cq" type="search" placeholder="${T('Busca tu club')}" aria-label="${T('Buscar club o equipo en la RFFM')}" value="${esc(S.D.cq || '')}" style="flex:1 1 240px;width:auto"></div>
-        ${hits ? `<div class="hits"><h3>${hits.length ? `${plu(hits.length, 'equipo')}${hits.length > 60 ? T('. Escribe algo más para acotar') : ''}` : T('Ningún equipo coincide. Prueba con otra palabra o borra la búsqueda y elige por categoría.')}</h3><div class="opts">${hits.slice(0, 60).map(x => `<button type="button" data-a="fhit" data-i="${teamIx.indexOf(x)}" aria-pressed="${d.rffm === x.n && d.group?.id === x.g.id}">${crest(x.x, 40)}<span>${esc(x.n)}<br><small>${esc([x.c.name, x.g.name, T(x.c.type)].join(' · '))}</small></span></button>`).join('')}</div></div>` : `
-        <div class="steps"><div><h3>${T('Categoría')}</h3><div class="opts">${cats.map(c => `<button type="button" data-a="fcat" data-v="${esc(c)}" aria-pressed="${c === d.fcat}">${esc(c)}</button>`).join('')}</div></div><div><h3>${T('División')}</h3><div class="opts" id="o-comp">${list.map(c => `<button type="button" data-a="fcomp" data-v="${esc(c.id)}" aria-pressed="${c.id === d.comp?.id}">${esc(c.name)}<small>${c.groups.length ? plu(c.groups.length, 'grupo') : ''}</small></button>`).join('') || `<p>${T('Elige una categoría.')}</p>`}<button type="button" data-a="fother" aria-pressed="false">${T('No está mi liga')}<small>${T('añadirla')}</small></button></div></div><div><h3>${T('Grupo')}</h3><div class="opts" id="o-group">${sel ? sel.groups.map(g => `<button type="button" data-a="fgroup" data-v="${esc(g.id)}" aria-pressed="${g.id === d.group?.id}">${esc(g.name)}</button>`).join('') || `<p>${T('Esta división aún no tiene grupos en la RFFM. Escribe el tuyo abajo.')}</p>` : `<p>${T('Elige una división.')}</p>`}</div></div></div>`}` : `<p class="note" style="margin:12px">${T('No se ha podido cargar la lista de competiciones.')} <button type="button" class="link" data-a="fother">${T('Escribir la mía a mano')}</button></p>`}</div>`)
+        + (`<div><div class="seg" role="group" aria-label="${T('Dónde compite')}">${[['fown', T('Liga federada'), !mine], ['fother', T('Otra liga'), mine]].map(([a, l, on]) => `<button type="button" data-a="${a}" aria-pressed="${on}">${l}</button>`).join('')}</div></div>`)
+        + (mine ? `<section class="sec"><h2>${T('Tu liga')}</h2><p class="mute">${T('Para cualquier federación, torneo o liga que no esté en la app. Después de guardar podrás añadir sus partidos, sus resultados y la clasificación.')}</p><div class="fields">${F('comp.name', T('Competición'), 'text', `maxlength="90" placeholder="${T('Primera Cadete')}"`)}${F('group.name', T('Grupo'), 'text', `maxlength="60" placeholder="${T('Grupo 5')}"`)}${F('season', T('Temporada'), 'text', 'maxlength="12"')}<div class="span">${F('own.url', T('Enlace de los partidos y resultados'), 'text', 'inputmode="url" autocapitalize="off" spellcheck="false" maxlength="600" placeholder="https://"', T('La página de tu federación o una hoja de cálculo compartida. La tendrás a un toque desde Mi equipo y Resultados.'))}</div></div></section>` : `<div class="rffm"><div class="fields">${eligeReg('f-reg', reg, Regiones.SIN.map(n => `<option value="-${esc(n)}">${esc(T('{0} (la añades tú)', n))}</option>`).join(''))}</div><header>${crest(crestOf(d), 52)}<h2 id="o-ch">${esc(d.comp?.name || T('Competición de la {0}', Regiones.por[reg].fed))}${d.group?.name ? ', ' + esc(d.group.name.toLowerCase()) : ''}</h2><small>${K ? T('Temporada {0}', esc(K.season)) : ''}</small></header>
+        ${C.length ? `<div style="padding:12px;display:flex;flex-wrap:wrap;gap:10px">${ty.length > 1 ? `<div class="seg">${ty.map(t => `<button type="button" data-a="ftype" data-v="${esc(t)}" aria-pressed="${t === d.ftype}">${esc(T(t))}</button>`).join('')}</div>` : ''}<input id="cq" type="search" placeholder="${T('Busca tu club')}" aria-label="${T('Buscar club o equipo')}" value="${esc(S.D.cq || '')}" style="flex:1 1 240px;width:auto"></div>
+        ${hits ? `<div class="hits"><h3>${hits.length ? `${plu(hits.length, 'equipo')}${hits.length > 60 ? T('. Escribe algo más para acotar') : ''}` : T('Ningún equipo coincide. Prueba con otra palabra o borra la búsqueda y elige por categoría.')}</h3><div class="opts">${hits.slice(0, 60).map(x => `<button type="button" data-a="fhit" data-i="${x.i}" aria-pressed="${d.rffm === x.n && d.group?.id === x.g.id}">${crest(x.x, 40)}<span>${esc(x.n)}<br><small>${esc([x.c.name, x.g.name, T(x.c.type)].join(' · '))}</small></span></button>`).join('')}</div></div>` : `
+        <div class="steps"><div><h3>${T('Categoría')}</h3><div class="opts">${cats.map(c => `<button type="button" data-a="fcat" data-v="${esc(c)}" aria-pressed="${c === d.fcat}">${esc(c)}</button>`).join('')}</div></div><div><h3>${T('División')}</h3><div class="opts" id="o-comp">${list.map(c => `<button type="button" data-a="fcomp" data-v="${esc(c.id)}" aria-pressed="${c.id === d.comp?.id}">${esc(c.name)}<small>${c.groups.length ? plu(c.groups.length, 'grupo') : ''}</small></button>`).join('') || `<p>${T('Elige una categoría.')}</p>`}<button type="button" data-a="fother" aria-pressed="false">${T('No está mi liga')}<small>${T('añadirla')}</small></button></div></div><div><h3>${T('Grupo')}</h3><div class="opts" id="o-group">${sel ? sel.groups.map(g => `<button type="button" data-a="fgroup" data-v="${esc(g.id)}" aria-pressed="${g.id === d.group?.id}">${esc(g.name)}</button>`).join('') || `<p>${T('Esta división aún no tiene grupos publicados. Escribe el tuyo abajo.')}</p>` : `<p>${T('Elige una división.')}</p>`}</div></div></div>`}` : `<div style="padding:12px">${catNote(reg, ` <button type="button" class="link" data-a="fother">${T('Escribir la mía a mano')}</button>`)}</div>`}</div>`)
         + `<div class="sec"><div class="fields">${inGroup(g).length ? `<div class="span">${Sel('rffm', T('Tu equipo en este grupo'), inGroup(g).slice().sort((a, b) => a.localeCompare(b)).map(t => [t, t]), T('Elige de la lista'))}</div>` : ''}${F('name', T('Nombre del equipo'), 'text', `required maxlength="60" placeholder="${T('Cadete A')}"`)}${F('club', T('Club'), 'text', 'maxlength="80"')}${mine ? '' : F('season', T('Temporada'), 'text', 'maxlength="12"')}${sel && !sel.groups.length ? F('group.name', T('Grupo'), 'text', `placeholder="${T('Grupo 5')}"`) : ''}</div></div>${kit(d)}` + foot(id, T('Borrar equipo'));
     },
     // Datos de una liga propia: enlace, tabla pegada, partidos y clasificación
@@ -729,13 +749,13 @@
     im.src = u;
   }
 
-  function open(k, id, d) { S.back = location.hash || '#inicio'; S.D = { k, id: id || null, d, dirty: false }; S.parked = null; Object.assign(crop, { img: null, z: 1 }); if (k === 'keeper') S.D.photo = id ? photoOf(id) : null; render(true); }
+  function open(k, id, d, reg) { S.back = location.hash || '#inicio'; S.D = { k, id: id || null, d, reg, dirty: false }; S.parked = null; Object.assign(crop, { img: null, z: 1 }); if (k === 'keeper') S.D.photo = id ? photoOf(id) : null; render(true); }
   function close(to) { S.D = null; crop.img = null; if (to && location.hash !== to) location.hash = to; else render(true); }
   const copy = o => JSON.parse(JSON.stringify(o));
   const roster = t => Object.fromEntries(keepers(t || '').filter(k => k.avail !== 'les' && k.avail !== 'baja').map(k => [k.id, { st: 'p' }]));
   const newSession = (o = {}) => { const teamId = S.team || (teams().length === 1 ? teams()[0].id : ''); return { type: 't', title: '', date: today(), time: '', dur: 60, teamId, md: '', rpeT: 5, tags: [], ex: [], files: [], notes: '', players: roster(teamId), ...o }; };
   // Minutos, series e intensidad de cada tarea quedan vacíos: las fichas originales no los indican
-  // Borradores de sesión: a partir de un partido de la RFFM o de una sesión ya guardada
+  // Borradores de sesión: a partir de un partido oficial o de una sesión ya guardada
   const teamBy = e => e.tm ? { id: e.tm, ...S.db.teams[e.tm] } : active();
   const fromGame = e => { const t = teamBy(e), m = t && allGames(t).find(m => m.ri === +e.v && m.i === +e.i); return m && newSession({ ...asSession(t, m), md: 'MD', dur: compOf(t.comp.id)?.min || 90, rpeT: 7, players: roster(t.id) }); };
   const draft = id => { const d = copy(S.db.sessions[id]); d.tags ||= []; d.ex ||= []; d.files ||= []; d.players ||= {}; const of = official(d); if (of) { d.gf = of.gf; d.gc = of.gc; d.venue ||= of.venue; } return d; };
@@ -782,7 +802,8 @@
   const bad = (f, m) => { toast(m); $('f-' + f)?.focus(); };
 
   // ───────── Acciones
-  function demo() { const o = demoData(today(), add); for (const t of Object.values(o.teams)) if (!isOwn(t)) { const c = S.cat?.comps.find(c => c.name === t.comp.name && c.type === t.comp.type), g = c?.groups.find(g => g.name === t.group.name); if (g) { t.comp.id = c.id; t.group.id = g.id; t.season = S.cat.season; } } o.prefs = {}; return o; }
+  function enlaza(o) { const M = catK('mad'); for (const t of Object.values(o.teams)) if (!isOwn(t)) { const c = M?.comps.find(c => c.name === t.comp.name && c.type === t.comp.type), g = c?.groups.find(g => g.name === t.group.name); if (g) { t.comp.id = c.id; t.group.id = g.id; t.season = M.season; } } return o; }
+  function demo() { carga('mad'); const o = enlaza(demoData(today(), add)); o.prefs = {}; return o; }
   // Del nombre federativo «C.D. EJEMPLO 'B'» propone club y nombre corto, sin pisar lo ya escrito
   const named = d => { const m = d.rffm.match(/^(.*?)\s*['"]([^'"]+)['"]\s*$/), club = m ? m[1] : d.rffm; if (!d.club || d.auto?.club === d.club) d.club = club; const n = [d.comp.cat, m?.[2]].filter(Boolean).join(' '); if (!d.name || d.auto?.name === d.name) d.name = n; d.auto = { club, name: n }; };
   const pick = (accept, fn) => { const p = $('pick'); p.accept = accept; p.value = ''; p.onchange = () => p.files[0] && fn(p.files[0]); p.click(); };
@@ -792,7 +813,7 @@
   const A = {
     team: e => { S.team = e.v; S.lg = null; pref(); render(); },
     fx: e => { const d = fromGame(e); if (!d) return; open('session', null, d); S.D.tpl = S.D.dirty = true; render(true); },
-    // Informe de partido: abre el de una sesión (id) o el de un partido de la RFFM que aún no la tiene
+    // Informe de partido: abre el de una sesión (id) o el de un partido oficial que aún no la tiene
     inf: e => { const d = e.id ? S.db.sessions[e.id] && draft(e.id) : fromGame(e); if (!d) return; open('report', e.id, d); if (e.k) A['inf-k']({ id: e.k }); },
     'inf-k': e => { const p = S.D.d.players; if (p[e.id]?.st !== 'p') p[e.id] = { ...p[e.id], st: 'p' }; S.D.kid = e.id; render(); },
     palo: e => { const a = (rep().a ??= {})[e.i] ??= {}, k = e.v.at(-1); a[k] = Math.max(0, (a[k] || 0) + (e.v.length > 1 ? -1 : 1)); touch(); },
@@ -806,16 +827,16 @@
     'gol-ev': e => { const x = shotAt(e); x.ev = x.ev === e.v ? '' : e.v; touch(); },
     // Con ratón o dedo marca donde se toca; con teclado (sin coordenadas) empieza en el punto de penalti
     desde: (e, ev) => { const x = shotAt(e), b = ev.target.closest('.cancha').getBoundingClientRect(); if (ev.detail) move(x, (ev.clientX - b.left) / b.width * 100, (ev.clientY - b.top) / b.height * 100); else if (x.x == null) move(x, 50, 43); },
-    'lg-rffm': () => { pickLeague(); render(); }, 'lg-tab': e => { S.lg.tab = e.v; S.lg.r = null; render(); }, 'lg-r': e => { S.lg.r = +e.v; render(); }, 'lg-more': () => { S.lg.more += 5; render(); }, 'lg-mine': () => { const t = active(); if (isOwn(t)) { S.lg = { own: true, tab: S.lg.tab, r: null, more: 3 }; return render(); } S.lg = { tab: S.lg.tab }; pickLeague(t.comp.id, t.group.id, t.rffm); render(); },
-    lhit: e => { const x = teamIx[e.i]; S.lq = ''; pickLeague(x.c.id, x.g.id, x.n); render(); },
-    'cal-retry': () => { for (const k in cal) if (cal[k] === 'err') delete cal[k]; render(); },
+    'lg-rffm': () => { S.lg = { reg: S.reg, tab: S.lg.tab, nuevo: true }; render(); }, 'lg-tab': e => { S.lg.tab = e.v; S.lg.r = null; render(); }, 'lg-r': e => { S.lg.r = +e.v; render(); }, 'lg-more': () => { S.lg.more += 5; render(); }, 'lg-mine': () => { const t = active(); if (isOwn(t)) { S.lg = { own: true, tab: S.lg.tab, r: null, more: 3 }; return render(); } S.lg = { reg: Regiones.de(t.comp.id), comp: t.comp.id, group: t.group.id, me: t.rffm, tab: S.lg.tab, nuevo: true }; render(); },
+    lhit: e => { const x = teamIxs[S.reg][e.i]; S.lq = ''; pickLeague(x.c.id, x.g.id, x.n); render(); },
+    'cal-retry': () => { for (const o of [cal, CATS]) for (const k in o) if (o[k] === 'err') delete o[k]; if (!S.cat) carga(S.reg); if (S.D?.reg) carga(S.D.reg); render(); },
     tint: e => { setColor(+e.i, e.v); render(); }, 'tint-auto': () => { delete S.D.d.colors; touch(); },
-    'new-team': () => open('team', null, { name: '', club: '', season: season(), comp: null, group: null, ftype: S.cat?.comps[0]?.type, fcat: '' }),
-    'edit-team': e => { const t = copy(S.db.teams[e.id]), c = S.cat?.comps.find(c => c.id === t.comp?.id); open('team', e.id, { ...t, ftype: c?.type || S.cat?.comps[0]?.type, fcat: c?.cat || '' }); },
+    'new-team': () => { const t = active(), k = t?.comp?.id && !isOwn(t) ? Regiones.de(t.comp.id) : Regiones.ultima; carga(k); open('team', null, { name: '', club: '', season: season(), comp: null, group: null, ftype: catK(k)?.comps[0]?.type, fcat: '' }, k); },
+    'edit-team': e => { const t = copy(S.db.teams[e.id]), c = compOf(t.comp?.id), k = t.comp?.id && !isOwn(t) ? Regiones.de(t.comp.id) : Regiones.ultima; carga(k); open('team', e.id, { ...t, ftype: c?.type || t.comp?.type || catK(k)?.comps[0]?.type, fcat: c?.cat || t.comp?.cat || '' }, k); },
     ftype: e => { S.D.d.ftype = e.v; S.D.d.fcat = ''; render(); },
     fcat: e => { S.D.d.fcat = e.v; S.D.cq = ''; render(); },
-    fcomp: e => { const c = S.cat.comps.find(c => c.id === e.v), d = S.D.d; d.comp = { id: c.id, name: c.name, type: c.type, cat: c.cat }; d.fcat = c.cat; d.rffm = ''; delete d.colors; d.group = c.groups.length === 1 ? { id: c.groups[0].id, name: c.groups[0].name } : null; d.season ||= season(); touch(); },
-    fhit: e => { const x = teamIx[e.i], d = S.D.d; d.ftype = x.c.type; d.fcat = x.c.cat; d.comp = { id: x.c.id, name: x.c.name, type: x.c.type, cat: x.c.cat }; d.group = { id: x.g.id, name: x.g.name }; d.rffm = x.n; delete d.colors; named(d); S.D.cq = ''; touch(); },
+    fcomp: e => { const c = compOf(e.v), d = S.D.d; d.comp = { id: c.id, name: c.name, type: c.type, cat: c.cat }; d.fcat = c.cat; d.rffm = ''; delete d.colors; d.group = c.groups.length === 1 ? { id: c.groups[0].id, name: c.groups[0].name } : null; d.season ||= season(); touch(); },
+    fhit: e => { const x = teamIxs[S.D.reg][e.i], d = S.D.d; d.ftype = x.c.type; d.fcat = x.c.cat; d.comp = { id: x.c.id, name: x.c.name, type: x.c.type, cat: x.c.cat }; d.group = { id: x.g.id, name: x.g.name }; d.rffm = x.n; delete d.colors; named(d); S.D.cq = ''; touch(); },
     fother: () => { const d = S.D.d; if (isOwn(d)) return; d.comp = { id: 'otra', name: '', type: '', cat: '' }; d.group = { name: '' }; d.rffm = ''; (d.own ||= {}).url ||= ''; touch(); $('f-comp-name')?.focus(); },
     fown: () => { const d = S.D.d; if (!isOwn(d)) return; d.comp = d.group = null; d.rffm = ''; touch(); },
     logo: () => pick('image/*', loadLogo), 'logo-del': () => { delete S.D.d.logo; delete S.D.d.logoc; touch(); },
@@ -832,7 +853,7 @@
       render(); $('own-msg')?.scrollIntoView({ block: 'nearest' });
     },
     'own-sync': async () => { const t = active(), d = copy(S.db.teams[t.id]), m = {}; S.busy = 1; render(); const r = await grab(Liga.url(d.own.url)); S.busy = 0; const ok = r && take(d, r, m); if (ok) await save('teams', t.id, d); render(); toast(r ? m.msg.t : T('No se ha podido leer el enlace. Inténtalo más tarde.')); },
-    fgroup: e => { const g = S.cat.comps.find(c => c.id === S.D.d.comp.id).groups.find(g => g.id === e.v); S.D.d.group = { id: g.id, name: g.name }; S.D.d.rffm = ''; delete S.D.d.colors; touch(); },
+    fgroup: e => { const g = compOf(S.D.d.comp.id).groups.find(g => g.id === e.v); S.D.d.group = { id: g.id, name: g.name }; S.D.d.rffm = ''; delete S.D.d.colors; touch(); },
     'new-keeper': () => open('keeper', null, { name: '', teamId: S.team || (teams().length === 1 ? teams()[0].id : ''), avail: 'ok' }),
     'edit-keeper': e => open('keeper', e.id, copy(S.db.keepers[e.id])),
     'pick-photo': () => pick('image/*', loadPhoto),
@@ -926,7 +947,7 @@
     el._h = g('cal', T('Planificación'), T('Microciclo y sesiones'), a('microciclo', 'cal', T('Microciclo'), T('La semana de un vistazo')), a('sesiones', 'clip', T('Sesiones'), T('Todas las tuyas y 4 de ejemplo')), b('new-session', 'plus', T('Nueva sesión'), T('Entrenamiento, partido o gimnasio')))
       + g('gk', T('Porteros'), T('Fichas, cargas y evaluación'), a('porteros', 'gk', T('Fichas'), T('Foto, dorsal y datos físicos')), a('cargas', 'load', T('Cargas'), T('Últimos 7 días frente a 4 semanas')), a('evaluacion', 'star', T('Evaluación'), T('Notas por bloques y su evolución')), b('new-keeper', 'plus', T('Añadir portero'), T('Nombre, foto y dorsal')), b('new-eval', 'plus', T('Nueva evaluación'), T('Del 1 al 10 en cada criterio'), k || closed() ? '' : 'disabled'))
       + g('shield', T('Mi equipo'), T('Partidos e informes'), a('equipos', 'shield', T('Equipo'), T('Último partido y próximo')), a('informes', 'doc', T('Informes de partido'), T('La valoración de cada portero')), b('new-team', 'plus', T('Añadir equipo'), T('Búscalo por su club')))
-      + g('cup', T('Competición'), T('Resultados y clasificación'), b('ver-liga', 'cup', T('Resultados'), T('Todas las ligas de la RFFM'), 'data-v="res"'), b('ver-liga', 'cal', T('Próximas jornadas'), T('Fecha, hora y campo'), 'data-v="prox"'), b('ver-liga', 'load', T('Clasificación'), T('Con los escudos del grupo'), 'data-v="tab"'), isOwn(active()) ? b('league', 'plus', T('Añadir partidos'), T('Enlace, tabla o a mano'), `data-id="${esc(active().id)}"`) : '')
+      + g('cup', T('Competición'), T('Resultados y clasificación'), b('ver-liga', 'cup', T('Resultados'), T('Ligas de toda España'), 'data-v="res"'), b('ver-liga', 'cal', T('Próximas jornadas'), T('Fecha, hora y campo'), 'data-v="prox"'), b('ver-liga', 'load', T('Clasificación'), T('Con los escudos del grupo'), 'data-v="tab"'), isOwn(active()) ? b('league', 'plus', T('Añadir partidos'), T('Enlace, tabla o a mano'), `data-id="${esc(active().id)}"`) : '')
       + g('set', T('Ajustes'), T('Tu nombre, idioma y datos'), Pago.on ? a('completa', 'star', T('Versión completa'), Pago.acc ? T('Activada en este dispositivo') : T('{0}, un solo pago', price())) : '', b('yo', 'gk', T('Tu nombre'), T('El del saludo de la portada')), b('idioma', 'globe', T('Idioma'), Object.values(Idioma.list).map(x => x[0]).join(', ')), visita() ? '' : b('backup', 'save', S.dl ? T('Descargar copia de seguridad') : T('Copiar copia de seguridad'), T('Tu cuaderno en un archivo')) + b('restore', 'back', T('Restaurar una copia'), T('Recupera tu cuaderno')), S.mode === 'demo' ? b('demo-end', 'back', T('Salir del ejemplo'), Pago.full ? T('Vuelve a tu cuaderno') : T('Vuelve al inicio')) : !S.D ? b('demo', 'eye', T('Ver el ejemplo'), T('La app con datos inventados')) : '');
     if (el.open) fillMenu();
   }
@@ -1001,6 +1022,8 @@
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.dataset.kc && S.D) return render();
+    if (t.id === 'lg-reg') { S.lq = ''; S.lg = { reg: t.value, tab: S.lg?.tab, nuevo: true }; Regiones.guarda(t.value); return render(); }
+    if (t.id === 'f-reg') { const d = S.D.d; if (t.value.startsWith('-')) return A.fother(); S.D.reg = t.value; S.D.cq = ''; Regiones.guarda(t.value); carga(t.value); if (d.comp) { d.comp = d.group = null; d.rffm = ''; delete d.colors; } d.ftype = catK(t.value)?.comps[0]?.type; d.fcat = ''; return touch(); }
     if (t.id === 'lg-round') { S.lg.r = +t.value; return render(); }
     if (/^lg-(ty|cat|comp|group)$/.test(t.id)) {
       const C = S.cat.comps, c = compOf(S.lg.comp);
@@ -1054,7 +1077,7 @@
     if (h.demo) { S.real = { db: empty(), mode: 'load' }; S.db = demo(); S.mode = 'demo'; reindex(); }
     if (h.D) S.D = h.D;
     window.claude?.hot?.snapshot(() => ({ D: S.D, team: S.team, demo: S.mode === 'demo' }));
-    fetch('rffm.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject()).then(c => { S.cat = c; if (S.D?.k === 'team') S.D.d.ftype ||= c.comps[0]?.type; if (S.mode !== 'load') render(); }).catch(() => { });
+    mira(Regiones.ultima);
     // Con otro idioma elegido se espera a sus textos, para no enseñar antes la app en español
     const l = Idioma.saved(), go = () => {
       takeLink(); render(); const ocupado = () => !!S.D, red = connect(), avisar = n => toast(T('Tu cuaderno está aquí: {0}.', plu(n, 'registro recuperado', 'registros recuperados')));

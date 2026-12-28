@@ -1,0 +1,74 @@
+name: GK LAB, ligas de todas las comunidades
+# Cada lunes de madrugada lee los resultados del fin de semana de todas las federaciones menos la de Madrid (esa la pone al día actualizar.py).
+# Cada federación va en su propio trabajo, de una petición en una. Si alguna falla o sus datos no cuadran, se queda con los que tenía.
+# El horario va en UTC. GitHub solo ejecuta el «schedule» desde la rama principal.
+on:
+  schedule:
+    - cron: "20 1 * * 1"
+  workflow_dispatch:
+    inputs:
+      claves:
+        description: "Federaciones, con las claves de sync_fed.py separadas por espacios. Vacío: todas"
+        default: ""
+permissions:
+  contents: write
+concurrency:
+  group: gklab-ligas
+jobs:
+  lista:
+    runs-on: ubuntu-latest
+    outputs:
+      claves: ${{ steps.l.outputs.claves }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: l
+        env:
+          PEDIDAS: ${{ inputs.claves }}
+        run: python3 -c "import json, os; from sync_fed import FEDS; T = [*FEDS, 'val']; p = [k for k in os.environ['PEDIDAS'].split() if k in T]; print('claves=' + json.dumps(p or T))" >> "$GITHUB_OUTPUT"
+  lee:
+    needs: lista
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        clave: ${{ fromJson(needs.lista.outputs.claves) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q scipy pillow numpy ncnn && sudo apt-get install -y -qq poppler-utils
+      - run: python3 ligas.py ${{ matrix.clave }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liga-${{ matrix.clave }}
+          path: |
+            ligas/${{ matrix.clave }}.json
+            ligas/${{ matrix.clave }}/
+          retention-days: 3
+  guarda:
+    needs: lee
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: liga-*
+          path: nuevas
+      - name: Comprobar y guardar si hay cambios
+        run: |
+          for d in nuevas/liga-*; do
+            [ -d "$d" ] || continue; k=${d#nuevas/liga-}; rm -rf "ligas/$k/cal"; cp -r "$d"/. ligas/
+          done
+          rm -rf nuevas
+          pip install -q numpy && python3 pruebas/ligas.py
+          git add ligas
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "GK LAB: resultados de todas las comunidades"
+          git pull -q --rebase origin "$GITHUB_REF_NAME"
+          git push -q origin "HEAD:$GITHUB_REF_NAME"

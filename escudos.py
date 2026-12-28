@@ -5,6 +5,8 @@ escudos/NN-hash.webp (36 por lámina, 112 px, para tablas) y escudos/hd-NN-hash.
 
   python3 escudos.py raw.json carpeta_originales salida [rffm.json_actual]
 
+Sirve igual para las demás federaciones (ligas.py): sus escudos llegan con la dirección completa y las láminas grandes van a 256 px con --hd=256,
+porque los originales miden 100 px. Un escudo que en raw.json es «#clave» ya está en las láminas.
 Con el cuarto argumento (el rffm.json que ya está en la app) conserva las láminas existentes y solo trabaja los escudos nuevos,
 que van en láminas añadidas al final. Sin él lo rehace todo (unos 10 minutos).
 La carpeta propios/ junto a este archivo guarda escudos aportados a mano (clave-nombre.webp, con transparencia): mandan sobre los de la
@@ -26,7 +28,7 @@ RFFM = "escudo_rffm"          # comodín de la federación para clubes sin escud
 def fetch(url_path, f):
     if f.exists() and f.stat().st_size: return True
     for w, q in ((1080, 100), (1080, 100), (256, 100), (256, 90)):
-        u = "https://www.rffm.es/_next/image?" + urllib.parse.urlencode({"url": "https://appweb.rffm.es/pnfg/pimg/" + url_path, "w": w, "q": q})
+        u = "https://www.rffm.es/_next/image?" + urllib.parse.urlencode({"url": "https://appweb.rffm.es/pnfg/pimg/" + url_path, "w": w, "q": q}) if "://" not in url_path else urllib.parse.quote(url_path, safe=":/%")
         try:
             with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0", "Accept": "image/png,image/*"}), timeout=25) as r: b = r.read()
             Image.open(io.BytesIO(b)).load(); f.write_bytes(b); return True
@@ -268,17 +270,18 @@ def sheets(imgs, cell, cols, first, prefix, dst, **q):
     return out
 
 if __name__ == "__main__":
+    for a in [a for a in sys.argv if a.startswith("--hd=")]: HD = int(a[5:]); sys.argv.remove(a)
     raw, src, dst = json.load(open(sys.argv[1])), Path(sys.argv[2]), Path(sys.argv[3]); (dst / "escudos").mkdir(parents=True, exist_ok=True); src.mkdir(exist_ok=True)
     live = json.load(open(sys.argv[4])) if len(sys.argv) > 4 else {}; per = COLS * COLS
-    names = raw["crests"]; key = [hashlib.sha1(n.split("/")[-1].encode()).hexdigest()[:8] for n in names]; had = {k: i for i, k in enumerate(live.get("keys", [])) if k}; none = set(live.get("none", []))
-    todo = [i for i in range(len(names)) if key[i] not in had and key[i] not in none and RFFM not in names[i]]; none |= {key[i] for i in range(len(names)) if RFFM in names[i]}
+    names = raw["crests"]; key = [n[1:] if n[0] == "#" else hashlib.sha1(n.split("/")[-1].encode()).hexdigest()[:8] for n in names]; had = {k: i for i, k in enumerate(live.get("keys", [])) if k}; none = set(live.get("none", []))
+    todo = [i for i in range(len(names)) if key[i] not in had and key[i] not in none and RFFM not in names[i] and names[i][0] != "#"]; none |= {key[i] for i in range(len(names)) if RFFM in names[i]}
     own = {f.name[:8]: f for f in OWN.glob("*.webp")} if OWN.is_dir() else {}; mark = {k: hashlib.sha1(f.read_bytes()).hexdigest()[:8] for k, f in own.items()}
     for i, k in enumerate(key):               # escudos propios nuevos o cambiados: se rehacen aunque ya estuvieran
         if k in had and k in mark and live.get("own", {}).get(k) != mark[k]: todo.append(i)
     path = lambda n: src / n.split("/")[-1].replace("%", "_"); how = {}; new = []
     if todo:
         models()
-        with ThreadPoolExecutor(8) as ex: got = list(ex.map(lambda i: key[i] in own or fetch(names[i], path(names[i])), todo))
+        with ThreadPoolExecutor(2 if "://" in names[todo[0]] else 8) as ex: got = list(ex.map(lambda i: key[i] in own or fetch(names[i], path(names[i])), todo))
         if sum(got) < .95 * len(todo) - 1: sys.exit(f"Solo se han podido descargar {sum(got)} de {len(todo)} escudos. No se toca nada.")
         with Pool() as p: R = p.starmap(one, [(str(path(names[i])), own.get(key[i])) for i in todo], 4)
         for i, r, g in zip(todo, R, got):
@@ -291,7 +294,7 @@ if __name__ == "__main__":
     again = {key[i] for i, _ in new}; keys = ["" if k in again else k for k in keys]
     if new and len(crests) % per: gap = per - len(crests) % per; crests += [None] * gap; keys += [""] * gap
     crests += [r[1] + ([1] if r[2] else []) for _, r in new]; keys += [key[i] for i, _ in new]          # colores y, si lleva contorno, un 1 al final
-    a = sheets([r[0] for _, r in new], CELL, COLS, len(sh), "", dst, quality=90, alpha_quality=95); b = sheets([r[3] for _, r in new], HD, HC, len(sh) * per // HC ** 2, "hd-", dst, quality=88, alpha_quality=92)
+    a = sheets([r[0] for _, r in new], CELL, COLS, len(sh), "", dst, quality=90, alpha_quality=95); b = sheets([r[3] for _, r in new], HD, HC, len(sh) * per // HC ** 2, "hd-", dst, quality=88 if HD == 512 else 84, alpha_quality=92)
     hd += [""] * (len(sh) * per // HC ** 2 - len(hd) if new else 0) + b; sh += a; pos = {k: i for i, k in enumerate(keys) if k}
     for c in raw["comps"]:
         for g in c["groups"]:

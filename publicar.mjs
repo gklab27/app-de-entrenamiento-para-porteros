@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } f
 const D = process.argv[2] ? pathToFileURL(process.argv[2] + '/') : new URL('./publica/', import.meta.url), R = new URL('./', import.meta.url);
 rmSync(D, { recursive: true, force: true }); mkdirSync(D, { recursive: true });
 // APP es lo que hace falta para abrirla sin conexión; RESTO se guarda según se va viendo
-const APP = ['app.css', 'app.js', 'datos.js', 'idioma.js', 'liga.js', 'nube.js', 'pago.js', 'tema.js', 'web.js', 'manifest.webmanifest', 'fuentes', 'iconos', 'idiomas', 'sesiones'], RESTO = ['rffm.json', 'compartir.jpg', 'cal', 'escudos', 'propios', 'pantallas'];
+const APP = ['app.css', 'app.js', 'datos.js', 'idioma.js', 'liga.js', 'nube.js', 'pago.js', 'regiones.js', 'tema.js', 'web.js', 'manifest.webmanifest', 'fuentes', 'iconos', 'idiomas', 'sesiones'], RESTO = ['rffm.json', 'ligas', 'compartir.jpg', 'cal', 'escudos', 'propios', 'pantallas'];
 for (const f of [...APP, ...RESTO]) cpSync(new URL(f, R), new URL(f, D), { recursive: true });
 const h = readFileSync(new URL('index.html', R), 'utf8'), m = '<meta charset="utf-8">'; if (!h.includes(m)) throw new Error('index.html sin su meta charset');
 writeFileSync(new URL('index.html', D), h.replace(m, m + '\n<meta name="gk-pago" content="si">'));
