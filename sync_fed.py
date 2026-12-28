@@ -93,7 +93,7 @@ def bonito(s):
         if n in SIGLAS and (alto or w.isupper()): out.append(w.upper()); continue
         l = l.replace(n, TILDES[n]) if n in TILDES else l
         out.append(l if i and n in MENUDAS else re.sub(r"(^|[(\"/-])([^\W\d_])", lambda m: m[1] + m[2].upper(), l))
-    s = " ".join(out); s = re.sub(r"\bF\.?\s?S\.?(?=\s|$|\))", "FS", s, flags=re.I)
+    s = re.sub(r"^Campeonato Nacional de Liga de (?=\w)", "", " ".join(out)); s = re.sub(r"\bF\.?\s?S\.?(?=\s|$|\))", "FS", s, flags=re.I)
     s = re.sub(r"(?<=\w) -(?=[A-Z][a-z])", " - ", s); s = re.sub(r"(?<=\w)- (?=\w)", " - ", s); s = re.sub(r"(\d[ªº])(?=[a-z]{3})", r"\1 ", s); s = re.sub(r"(?<=\w)\s*-\s*(?=\d+ª )", " - ", s); s = re.sub(r"\b(Nivel|Categoría|Serie|División) a(?![\w'])", r"\1 A", s)
     return re.sub(r"\s+", " ", s)
 
@@ -295,6 +295,9 @@ def un_grupo(w, k, res, sid, comp, gid, nombre, ymd, viejo, esc, cnt):
             if all(x in e for x in pend): break
     out = {"id": f"{k}-{gid}", "name": grupo(nombre)}; img = lambda n: e.get(n, "")
     if c["table"]:
+        if (next((d for n, d, *_ in jor if n == c["day"]), "") or "0") > ymd:              # un partido adelantado de la jornada 23 no hace que vayan por la 23
+            hechas = [(int(n), d) for n, d, ms, *_ in rondas if d and d <= ymd and 2 * sum(m[2] is not None for m in ms) >= len(ms) > 0]
+            if hechas: c["day"], d = max(hechas); c["date"] = f"20{d[:2]}-{d[2:4]}-{d[4:]}"
         out.update(day=c["day"], date=c["date"]); out.update({"zones": c["zones"]} if c["zones"] else {}); out["table"] = [[x[0], img(clave(x[0]))] + x[2:] for x in c["table"]]
     else: out["teams"] = sorted([v, img(n)] for n, v in nombres.items())
     return out, {"t": list(t), "f": list(f), "r": rondas}

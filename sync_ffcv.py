@@ -6,7 +6,7 @@ La web de resultados de esta federación bloquea a los programas y aquí no se t
 
 Busca en el mapa del sitio las noticias de grupos y calendarios de la temporada, baja sus PDF de uno en uno, con pausa, y los lee con
 pdftotext (paquete poppler-utils)."""
-import datetime, hashlib, html, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
+import collections, datetime, hashlib, html, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 from sync_fed import FUERA, MIN, ORDEN, TY, UA, categoria, clave, fecha, guarda, minutos
 
@@ -14,7 +14,7 @@ WEB, HOY = "https://ffcv.es/wp/", datetime.date.today()
 AÑO = HOY.year if HOY.month > 6 else HOY.year - 1
 VAL = dict(p.split(":") for p in """lliga:liga preferent:preferente segona:segunda juvenil:juvenil alevi:alevín alevin:alevín benjami:benjamín benjamin:benjamín prebenjami:prebenjamín prebenjamin:prebenjamín cadet:cadete autonomica:autonómica
  autonòmica:autonómica promocio:promoción federacio:federación divisio:división comunitat:comunitat veterans:veteranos futsal:fútbol_sala territorial:territorial federacion:federación division:división
- futbol:fútbol valenta:valenta grup:grupo alevín:alevín benjamín:benjamín""".split())
+ alevi:alevín aleví:alevín benjamí:benjamín prebenjamí:prebenjamín únic:único futbol:fútbol valenta:valenta grup:grupo alevín:alevín benjamín:benjamín""".split())
 
 def pide(url, f, pausa=3):
     if not f.exists() or f.stat().st_size < 1000:
@@ -41,32 +41,44 @@ def pdfs(u, d):
 
 nombre = lambda t: re.sub(r"\s+", " ", re.sub(r"[´`]", "'", t)).strip(" .")
 def lee(f):
-    """Calendario oficial: portada con la lista numerada de equipos y después las jornadas en dos columnas, ida y vuelta."""
+    """Calendario oficial: portada con la lista numerada de equipos y después las jornadas en dos columnas, ida y vuelta (o una sola).
+    Se usa la posición de cada palabra: el guion que separa a los dos equipos cae siempre en la misma vertical, y los nombres largos
+    ocupan dos líneas alrededor de él."""
     t = subprocess.run(["pdftotext", "-layout", str(f), "-"], capture_output=True, text=True).stdout; m = re.search(r"Calendario de Competiciones\s+(.+?)\s{3,}Temporada\s+(\d{4}-\d{4})", t)
     if not m: return None
     eq = [nombre(re.sub(r"\s*\(\d+\)\s*$", "", x)) for x in re.findall(r"^\s*\d{1,2}\.-\s+(.+?)\s*$", t.split("\f")[0], re.M)]; eq = [e for e in eq if e and not re.match(r"(?i)descansa", e)]; ix = {clave(e): e for e in eq}
-    J, act = {}, [None, None]
-    for l in t.splitlines():
-        js = [(x.start(), int(x[1]), fecha(x[2])) for x in re.finditer(r"Jornada (\d+)\s*\((\d\d-\d\d-\d{4})\)", l)]
-        if js:
-            act = [None, None]
-            for p, n, d in js: J.setdefault(n, [d, []]); act[1 if len(js) == 2 and p == js[1][0] else 0] = n
-            continue
-        k = [x for x in re.split(r"\s{3,}", l.strip()) if x]; par = []
-        for x in k:                                            # «local - visitante»: el corte es el que deja un equipo conocido a cada lado
-            for c in re.finditer(r"\s-\s", x):
-                a, b = clave(x[:c.start()]), clave(x[c.end():])
-                if (a in ix or a.startswith("DESCANSA")) and (b in ix or b.startswith("DESCANSA")): par.append((x, a, b)); break
-        for x, a, b in par:
-            col = 0 if len(par) == 1 and (l.find(x) < 70 or not act[1]) else par.index((x, a, b)); n = act[col] if act[col] else act[0]
-            if n: J[n][1].append((ix.get(a), ix.get(b)))
-    return {"titulo": m[1].strip(), "temp": m[2], "equipos": eq, "jornadas": J}
+    b = subprocess.run(["pdftotext", "-bbox", str(f), "-"], capture_output=True, text=True).stdout; J, raras = {}, set(); act = {}
+    pags = [[(float(x), (float(y) + float(y2)) / 2, float(x2), html.unescape(w)) for x, y, x2, y2, w in re.findall(r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">(.*?)</word>', p)] for p in b.split("<page ")[1:]]
+    G = collections.Counter(round(w[0]) for p in pags[1:] for w in p if w[3] == "-"); ejes = []
+    for x, n in G.most_common():
+        if n > .2 * G.most_common(1)[0][1] and all(abs(x - e) > 60 for e in ejes): ejes.append(x)
+    ejes = sorted(ejes)[:2]; corte = sum(ejes) / 2 if len(ejes) == 2 else 9e9
+    for pg in pags[1:]:
+        for c, eje in enumerate(ejes):
+            ws = sorted((w for w in pg if (w[0] >= corte) == bool(c)), key=lambda w: (w[1], w[0])); cab = []
+            for k, w in enumerate(ws[:-2]):
+                if w[3] == "Jornada" and ws[k + 1][3].isdigit() and re.fullmatch(r"\(\d\d-\d\d-\d{4}\)", ws[k + 2][3]): cab.append((w[1], int(ws[k + 1][3]), fecha(ws[k + 2][3].strip("()"))))
+            filas = [(w[1], [], []) for w in ws if w[3] == "-" and abs(w[0] - eje) < 4]
+            for w in ws:
+                if w[3] == "-" and abs(w[0] - eje) < 4 or not filas or any(abs(w[1] - y) < 3 for y, *_ in cab): continue
+                r = min(filas, key=lambda r: abs(r[0] - w[1]))
+                if abs(r[0] - w[1]) < 11: r[1 if w[2] <= eje + 1 else 2].append(w)
+            for y, n, d in cab: J.setdefault(n, [d, []])
+            for y, izq, der in filas:
+                n = next((n for h, n, d in reversed(cab) if h < y), act.get(c))
+                if n is None: continue
+                par = [clave(nombre(" ".join(w[3] for w in sorted(z, key=lambda w: (round(w[1]), w[0]))))) for z in (izq, der)]
+                if all(q in ix or q.startswith("DESCANSA") for q in par): J[n][1].append((ix.get(par[0]), ix.get(par[1])))
+                else: raras.add(" - ".join(par))
+            if cab: act[c] = cab[-1][1]
+    return {"titulo": m[1].strip(), "temp": m[2], "equipos": eq, "jornadas": J, "raras": raras}
 
 def titulo(t):
     m = re.match(r"(.+?),?\s*(?:Grupo?|Gr\.?)\s*[-.:]?\s*(\w+)\s*$", t, re.I); liga, g = (m[1], m[2]) if m else (t, ""); ws = []
     for i, w in enumerate(re.sub(r"\s+", " ", liga.strip(" ,-")).split(" ")):
         l = VAL.get(w.lower(), w.lower()); ws += [p if i and p in ("de", "del", "la", "y", "a", "sala") else p.upper() if p in ("ffcv", "rfef", "ii", "iii", "vi", "viii") else p[:1].upper() + p[1:] for p in l.split("_")]
-    return " ".join(ws), f"Grupo {g.upper()}" if g else "Grupo único"
+    liga = re.sub(r"\s+de$", "", " ".join(ws)); m = re.match(r"(.+), (Nord|Sud)$", liga); liga, g = (m[1], m[2]) if m else (liga, g)
+    return liga, "Grupo único" if not g or re.fullmatch(r"(?i)[uú]nic[ao]?", g) else "Grupo " + (g.capitalize() if len(g) > 2 and not re.fullmatch(r"(?i)[ivx]+", g) else g.upper())
 
 def main():
     sal = Path(sys.argv[1]); d = Path(os.environ.get("FED_CACHE", sal / "leido")) / "val"; d.mkdir(parents=True, exist_ok=True); comps, cals, mal, vistos = {}, {}, [], set(); ymd = HOY.strftime("%y%m%d")
@@ -79,8 +91,8 @@ def main():
             if not q or q["temp"] != f"{AÑO}-{AÑO + 1}" or FUERA.search(q["titulo"]): continue
             n = len(q["equipos"]); tocan = sum(len(j[1]) for j in q["jornadas"].values())
             liga, g = titulo(q["titulo"]); tx = u + " " + liga; sala = re.search(r"sala|futsal", tx, re.I); f8 = re.search(r"alev|benjam|futbol-8|f-?8", tx, re.I); t = "Fútbol sala" if sala else "Fútbol 8" if f8 else "Fútbol 11"
-            if n < 4 or any(len(j[1]) != n // 2 for j in q["jornadas"].values()) or not tocan: mal.append(f"{q['titulo']}: {n} equipos y {collections_txt(q)}"); continue
-            if sala: liga = re.sub(r"\s*(?:Futsal|Fútbol sala|Fútbol Sala)\b", "", liga, flags=re.I).strip() or liga
+            if n < 4 or any(sum(all(m) for m in j[1]) != n // 2 for j in q["jornadas"].values()) or not tocan: mal.append(f"{q['titulo']}: {n} equipos y {collections_txt(q)}"); continue
+            if sala: liga = re.sub(r"\s+de$", "", re.sub(r"\s*(?:Futsal|Fútbol sala|Fútbol Sala)\b", "", liga, flags=re.I).strip()) or liga
             cat = categoria(liga, u.rsplit("/", 2)[1].replace("-", " ")); cat += "" if cat.endswith("femenino") or not re.search(r"valenta|futfem|femen", tx, re.I) else " femenino"
             c = comps.setdefault((t, cat, liga), {"id": "val-" + hashlib.sha1((t + cat + liga).encode()).hexdigest()[:10], "name": liga, "type": t, "ty": TY[t], "cat": cat, "min": minutos(t, cat), "groups": []}); gid = c["id"] + "-" + re.sub(r"\W", "", g.split()[-1].lower())
             if gid in cals: continue
@@ -94,5 +106,5 @@ def main():
     if len(cals) < 20 or len(mal) > .15 * len(vistos): sys.exit("MAL val: descarga incompleta")
     guarda(sal / "val", "val", "Comunitat Valenciana", "FFCV", f"{AÑO}-{AÑO + 1}", "", HOY.isoformat(), L, cals, {}, "https://ffcv.es")
 
-collections_txt = lambda q: ", ".join(f"J{n}: {len(j[1])}" for n, j in list(q["jornadas"].items())[:4])
+collections_txt = lambda q: ", ".join(f"J{n}: {len(j[1])}" for n, j in list(q["jornadas"].items())[:4]) + "".join(" · " + r for r in list(q.get("raras", ()))[:2])
 if __name__ == "__main__": main()
