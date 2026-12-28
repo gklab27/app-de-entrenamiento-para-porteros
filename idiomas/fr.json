@@ -608,6 +608,7 @@
 "Ver más jornadas (quedan {0})":"Voir plus de journées ({0} restantes)",
 "No quedan partidos por jugar en este grupo.":"Il ne reste aucun match à jouer dans ce groupe.",
 "La liga de tu equipo, con los datos que has añadido tú.":"Le championnat de votre équipe, avec les données que vous avez ajoutées.",
+"{0}: equipos y calendario, temporada {1}. Datos del {2}.":"{0} : équipes et calendrier, saison {1}. Données du {2}.",
 "{0}: todas las categorías, temporada {1}. Datos del {2}.":"{0} : toutes les catégories, saison {1}. Données du {2}.",
 "Colores del equipo":"Couleurs de l’équipe",
 "Volver a los del escudo":"Revenir à celles de l’écusson",

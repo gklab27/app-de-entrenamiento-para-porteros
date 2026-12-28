@@ -608,6 +608,7 @@
 "Ver más jornadas (quedan {0})":"View more matchdays ({0} left)",
 "No quedan partidos por jugar en este grupo.":"There are no matches left in this group.",
 "La liga de tu equipo, con los datos que has añadido tú.":"Your team’s league, with the data you’ve added.",
+"{0}: equipos y calendario, temporada {1}. Datos del {2}.":"{0}: teams and fixtures, {1} season. Data from {2}.",
 "{0}: todas las categorías, temporada {1}. Datos del {2}.":"{0}: all age groups, {1} season. Data from {2}.",
 "Colores del equipo":"Team colours",
 "Volver a los del escudo":"Back to the crest’s colours",

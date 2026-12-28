@@ -617,7 +617,7 @@
       const by = {}, late = ms.filter(m => coming(m) && m.moved); ms.filter(m => coming(m) && !m.moved).forEach(m => (by[m.ri] ??= []).push(m)); const rs = Object.entries(by);
       body = (late.length ? `<section class="sec"><div class="row"><h2>${T('Partidos aplazados')}</h2><span class="mute">${esc(span(late))}</span></div>${list(late)}</section>` : '') + (rs.length ? rs.slice(0, q.more).map(([ri, a]) => `<section class="sec"><div class="row"><h2>${esc(roundName(rounds[ri]))}</h2><span class="mute">${esc(/^w/.test(rounds[ri]) ? '' : span(a))}</span></div>${list(a)}${rest(ri)}</section>`).join('') + (rs.length > q.more ? `<div>${btn('lg-more', T('Ver más jornadas (quedan {0})', rs.length - q.more))}</div>` : '') : late.length ? '' : `<p class="note">${T('No quedan partidos por jugar en este grupo.')}</p>`);
     }
-    return head(T('Resultados'), own ? T('La liga de tu equipo, con los datos que has añadido tú.') : T('{0}: todas las categorías, temporada {1}. Datos del {2}.', esc(nombreReg(S.reg)), esc(S.cat.season), esc(dataDay()))) + (own && !ms.length && !g.table ? top + body : top + tabs + body);
+    return head(T('Resultados'), own ? T('La liga de tu equipo, con los datos que has añadido tú.') : T(Regiones.por[S.reg].solo ? '{0}: equipos y calendario, temporada {1}. Datos del {2}.' : '{0}: todas las categorías, temporada {1}. Datos del {2}.', esc(nombreReg(S.reg)), esc(S.cat.season), esc(dataDay()))) + (own && !ms.length && !g.table ? top + body : top + tabs + body);
   }
 
   // ───────── Editores. S.D = { k: tipo, id, d: borrador, dirty }
