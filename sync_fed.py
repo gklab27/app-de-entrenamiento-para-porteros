@@ -194,10 +194,13 @@ def lee_cruzada(s):
     return {(int(j), clave(cod[l]), clave(cod[v])): (int(x), int(y)) for l, v, x, y, j in set(re.findall(r"""result\[i\]\[0\]="(\d+)";result\[i\]\[1\]="(\d+)";result\[i\]\[2\]=(?:"<b>|'<span class="?resultadorojo"?>)\s*(\d+)\s*-\s*(\d+)\s*</\w+>['"];(?:result\[i\]\[2\]\+=[^;]*;)*result\[i\]\[3\]="(\d+)\"""", s)) if l in cod and v in cod}
 
 def lee_escudos(s):
+    """Escudo de cada equipo de la jornada, por su nombre y por su código si la federación lo da."""
     s = junta(s); out = {}
-    for f in re.split(r"<tbody>", s)[1:]:
-        e = re.findall(r"Codigo_Equipo=(\d+)", f); im = re.findall(r"src=\"?(https?://[^\" >]+/pimg/[^\" >]+)", f)
-        if len(e) >= 2 and len(im) == 2: out[e[0]], out[e[1]] = im[0], im[1]
+    for f in re.findall(r"<td width=\"?40%[^>]*>(.*?)</td>", s):
+        im = re.search(r"<img src=\"?(https?://[^\" >]+)[^>]*escudo_widget", f); n = re.search(r"<h4>(.*?)</h4>", f); c = re.search(r"Codigo_Equipo=(\d+)", f)
+        if im and n and re.search(r"\.(?:jpe?g|png|gif|webp|bmp)$", im[1], re.I) and "/img/web" not in im[1]:
+            u = html.unescape(im[1]); out[clave(txt(n[1]))] = u
+            if c: out[c[1]] = u
     return out
 
 # ── Una federación entera
@@ -205,8 +208,8 @@ def federacion(k, sal, antes, cache):
     com, fed, _, res, menu = FEDS[k]; w = Web(k, cache); t0 = time.time(); hoy = datetime.date.today(); ymd = hoy.strftime("%y%m%d"); fallos = []
     vieja = json.loads((antes / f"{k}.json").read_text(encoding="utf-8")) if (antes / f"{k}.json").exists() else {}
     cal0 = {g: c for f in sorted((antes / k / "cal").glob("*.json")) for g, c in json.loads(f.read_text(encoding="utf-8"))["g"].items()}
-    # Escudos ya conocidos: «#clave», para no volver a pedirlos. A los equipos que no tenían se les vuelve a buscar la primera semana del mes
-    esc = {(g["id"], clave(f[0])): "#" + vieja["keys"][f[1]] if f[1] >= 0 else "" for c in vieja.get("comps", []) for g in c["groups"] for f in g.get("table") or g["teams"] if f[1] >= 0 or hoy.day > 7}
+    # Escudos ya conocidos: «#clave», para no volver a pedirlos. A los equipos que no tenían se les vuelve a buscar la primera semana del mes o con FED_TODO=1
+    esc = {(g["id"], clave(f[0])): "#" + vieja["keys"][f[1]] if f[1] >= 0 else "" for c in vieja.get("comps", []) for g in c["groups"] for f in g.get("table") or g["teams"] if f[1] >= 0 or hoy.day > 7 and "FED_TODO" not in os.environ}
     sid, temp, lista = competiciones(w, res)
     if vieja and vieja.get("season") != temp: cal0, esc = {}, {}
     comps, ix, cals, cnt = [], {}, {}, collections.Counter()
@@ -264,7 +267,7 @@ def un_grupo(w, k, res, sid, comp, gid, nombre, ymd, viejo, esc, cnt):
             if j not in [x[0] for x in jor]: j = jor[0][0]
             s = w.get(f"NFG_CmpJornada?cod_primaria={res}&CodTemporada={sid}&CodCompeticion={comp}&CodGrupo={gid}&CodJornada={j}"); por.update(lee_escudos(s))
             for cod, nom in re.findall(r"Codigo_Equipo=(\d+)\"?>(.*?)</a>", junta(s)): cods.setdefault(clave(txt(nom)), cod)
-            e.update({n_: por[cods[n_]] for n_ in pend if cods.get(n_) in por})
+            e.update({n_: por.get(n_) or por[cods[n_]] for n_ in pend if n_ in por or cods.get(n_) in por})
             if all(x in e for x in pend): break
     out = {"id": f"{k}-{gid}", "name": grupo(nombre)}; img = lambda n: e.get(n, "")
     if c["table"]:
