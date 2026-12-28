@@ -15,6 +15,7 @@ from pathlib import Path
 
 R = Path(__file__).resolve().parent
 UA = "Mozilla/5.0 (compatible; competition-sync/1.0)"
+PAUSA, DESCANSO = 7, 180          # segundos entre dos páginas de la misma federación, y descanso cuando contesta en blanco
 # clave: (comunidad, federación, web, código del menú de resultados, código del menú de competiciones)
 FEDS = {
     "and": ("Andalucía", "RFAF", "www.rfaf.es/pnfg", 1000120, 1000123),
@@ -41,8 +42,8 @@ FEDS = {
 
 class Web:
     """Una sesión por federación, de una petición en una, con pausa, reintentos y memoria en disco."""
-    def __init__(s, k, cache, pausa=.35, horas=20):
-        s.base = f"https://{FEDS[k][2]}"; s.pausa, s.horas, s.dir = pausa, horas, Path(cache) / k; s.dir.mkdir(parents=True, exist_ok=True); s.n = s.mal = 0; s.ult = 0; s.nueva()
+    def __init__(s, k, cache, pausa=PAUSA, horas=20):
+        s.base = f"https://{FEDS[k][2]}"; s.pausa, s.horas, s.dir = pausa, horas, Path(cache) / k; s.dir.mkdir(parents=True, exist_ok=True); s.n = s.mal = s.blancas = 0; s.ult = 0; s.nueva()
     def nueva(s):
         s.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())); s.op.addheaders = [("User-Agent", UA), ("Accept-Encoding", "gzip")]; s.lista = False
     def pide(s, url):
@@ -53,20 +54,19 @@ class Web:
     def get(s, ruta, minimo=3000):
         f = s.dir / (hashlib.sha1(ruta.encode()).hexdigest()[:16] + ".gz")
         if f.exists() and time.time() - f.stat().st_mtime < s.horas * 3600: return gzip.decompress(f.read_bytes()).decode("iso-8859-15", "replace")
-        # La web reparte las visitas entre varios servidores: el que no conoce la sesión contesta en blanco y abre otra, y a la siguiente
-        # ya responde (a quien entra con el navegador le pasa lo mismo). Se repite con la misma sesión, sin prisa pero sin esperas largas.
-        for i in range(12):
+        # Las federaciones limitan las páginas que sirven a cada visitante: al pasarse, contestan en blanco. Por eso el ritmo es el de PAUSA,
+        # y si aun así llega una en blanco se deja descansar la web; nunca se insiste ni se abre otra sesión para esquivar el límite.
+        for i in range(4):
             try:
                 if not s.lista: s.pide(s.base + "/"); s.lista = True
                 b = s.pide(f"{s.base}/NPcd/{ruta}")
-                if len(b) >= minimo: f.write_bytes(gzip.compress(b, 6)); return b.decode("iso-8859-15", "replace")
-                e = f"respuesta vacía ({len(b)} bytes)"; espera = .5 if i < 8 else 3
+                if len(b) >= minimo: f.write_bytes(gzip.compress(b, 6)); s.blancas = 0; return b.decode("iso-8859-15", "replace")
+                e = f"respuesta en blanco ({len(b)} bytes)"; s.blancas += 1; espera = DESCANSO
+                if s.blancas >= 6: raise SystemExit(f"MAL {s.dir.name}: la web pide parar (seis respuestas en blanco seguidas)")
             except urllib.error.HTTPError as x:
-                e = f"HTTP {x.code}"; espera = 5 * (i + 1)
-                if i > 3: break                                                # un error de verdad no se arregla insistiendo
-            except Exception as x: e = repr(x); espera = 4 * (i + 1)
+                e = f"HTTP {x.code}"; espera = 30 * (i + 1)
+            except Exception as x: e = repr(x); espera = 15 * (i + 1)
             s.mal += 1; time.sleep(espera)
-            if i == 8: s.nueva()
         raise RuntimeError(f"{ruta}: {e}")
 
 txt = lambda t: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", t or "")).replace("\x80", "€").replace("\xa0", " ")).strip()

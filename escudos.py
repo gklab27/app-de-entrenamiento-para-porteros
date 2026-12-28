@@ -281,7 +281,7 @@ if __name__ == "__main__":
     path = lambda n: src / n.split("/")[-1].replace("%", "_"); how = {}; new = []
     if todo:
         models()
-        with ThreadPoolExecutor(2 if "://" in names[todo[0]] else 8) as ex: got = list(ex.map(lambda i: key[i] in own or fetch(names[i], path(names[i])), todo))
+        with ThreadPoolExecutor(1 if "://" in names[todo[0]] else 8) as ex: got = list(ex.map(lambda i: key[i] in own or fetch(names[i], path(names[i])), todo))
         if sum(got) < .95 * len(todo) - 1: sys.exit(f"Solo se han podido descargar {sum(got)} de {len(todo)} escudos. No se toca nada.")
         with Pool() as p: R = p.starmap(one, [(str(path(names[i])), own.get(key[i])) for i in todo], 4)
         for i, r, g in zip(todo, R, got):

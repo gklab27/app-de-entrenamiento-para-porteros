@@ -1,10 +1,8 @@
 name: GK LAB, ligas de todas las comunidades
-# Cada lunes de madrugada lee los resultados del fin de semana de todas las federaciones menos la de Madrid (esa la pone al día actualizar.py).
+# SIN HORARIO: las webs de las federaciones limitan las páginas que sirven a un programa y desde GitHub contestan en blanco. No se programa
+# hasta que cada federación diga a qué ritmo se puede leer o dé otra vía (una exportación, un acceso). La de Madrid la pone al día actualizar.py.
 # Cada federación va en su propio trabajo, de una petición en una. Si alguna falla o sus datos no cuadran, se queda con los que tenía.
-# El horario va en UTC. GitHub solo ejecuta el «schedule» desde la rama principal.
 on:
-  schedule:
-    - cron: "20 1 * * 1"
   workflow_dispatch:
     inputs:
       claves:
