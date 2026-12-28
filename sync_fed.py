@@ -78,7 +78,7 @@ TILDES = dict(p.split(":") for p in """division:división autonomica:autonómica
  iniciacion:iniciación leon:león almeria:almería cadiz:cádiz cordoba:córdoba jaen:jaén malaga:málaga avila:ávila region:región clasificacion:clasificación promocion:promoción titulo:título
  ascension:ascensión participacion:participación cataluña:cataluña malaga:málaga algeciras:algeciras segunda:segunda andalucia:andalucía asturias:asturias unico:único bebe:bebé bebes:bebés formacion:formación
  provincia:provincia aragon:aragón comite:comité ciudad:ciudad diputacion:diputación educacion:educación extremeña:extremeña fomento:fomento cartagena:cartagena caceres:cáceres""".split())
-SIGLAS = {"rfef", "rffm", "rfaf", "rfgf", "futgal", "uclm", "fexf", "jjee", "jjdd", "jedes", "jex", "jdm", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "i"}
+SIGLAS = {"rfef", "rffm", "rfaf", "rfgf", "futgal", "uclm", "fexf", "jjee", "jjdd", "jedes", "jex", "jdm", "ff", "fjc", "fc", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "i"}
 MENUDAS = {"de", "del", "la", "las", "los", "el", "y", "e", "fase", "a", "en", "por", "para", "con", "o"}
 VASCO = re.compile(r"MAILA|FASEA|NESK|MUTIL|MUTIK|EMAKUME|GIZON|ARETO|ALEBIN|KADETE|GAZTE|JUBENIL|LURRALDE|ESKOLA|EUSKAL|LEHEN|BIGARREN|HIRUGARREN|TXAPEL|HAURRE|OHOREZKO|URTEA|URTEKO|FUTBOLA\b|MULTZO|IGOERA|JAITSIERA|ERREKREATIBO|PARTAIDETZA|TALDE|FEMENINOA|BAKARRA|POSTUAK|ERRENDIMENDU|ZENTRO|SEKTORE", re.I)
 
@@ -105,8 +105,8 @@ def grupo(s):
     s = re.sub(r"^(grupo)\s*-\s*(?=\w+$)", r"\1 ", s, flags=re.I); s = re.sub(r"^(grupo \d+)[ºª]", r"\1", s, flags=re.I)
     if re.fullmatch(r"(?i)(?:\d{1,2}|[ivx]{1,5}|[a-z]|\d{1,2} ?[a-z])", s): return "Grupo " + s.upper()
     s = re.sub(r"(?i)^\d+ - (?=[uú]nico$)|(?<=\w) - [uú]nico$", "", s)                          # RFEF: «1 - ÚNICO», «LIGA REGULAR - ÚNICO»
-    if re.fullmatch(r"(?i)(?:grupo )?[uú]nico|bakarra", s): return "Grupo único"
-    s = bonito(s); s = re.sub(r"\bGrupo ([a-zivx\d]{1,5})\b", lambda m: "Grupo " + m[1].upper(), s, flags=re.I); s = re.sub(r"(\d[ªº]) ([a-h])\b", lambda m: m[1] + " " + m[2].upper(), s)
+    if re.fullmatch(r"(?i)(?:grupo )?[uú]nico|bakarra|ll?i[gc]a", s): return "Grupo único"
+    s = bonito(s); s = re.sub(r"\bGrupo ([a-z\d]+)\b", lambda m: "Grupo " + (m[1].upper() if re.fullmatch(r"(?i)[a-z]|[ivx]+|\d+[a-z]?", m[1]) else m[1].capitalize() if m[1].isupper() else m[1]), s, flags=re.I); s = re.sub(r"(\d[ªº]) ([a-h])\b", lambda m: m[1] + " " + m[2].upper(), s)
     return re.sub(r"\b([uú]nico)\b", "único", s, flags=re.I) or "Grupo único"
 
 CATS = (("Debutante", r"DEBUT|BEB[EÉ]|PITUFO|BABY|CHUPET|BIBER|MINI|INICIACI|TXIKI-?BENJ"), ("Prebenjamín", r"PRE-?\s?BENJ|SUB-?\s?[78]\b"), ("Benjamín", r"(?<!PRE)(?<!PRE-)(?<!PRE )BENJ|SUB-?\s?(?:9|10)\b"), ("Alevín", r"ALEV|ALEB|SUB-?\s?1[12]\b"),
@@ -129,7 +129,7 @@ def tipo(rotulo, nombre):
     if "SALA" in r: return "Fútbol sala"
     m = re.search(r"\bF(?:UTBOL)?[- ]?(5|7|8|11)\b", n)
     if re.search(r"5/8/9|VETERAN|RECREATIV|INDOOR|^$", r): return f"Fútbol {m[1]}" if m else "Fútbol 11" if "VETERAN" in r else "Fútbol 8"
-    m2 = re.search(r"[- ](5|6|7|8)$", r.strip()); return f"Fútbol {'5' if m2[1] == '6' else m2[1]}" if m2 else "Fútbol 11"
+    m2 = re.search(r"[- ](5|6|7|8)$", r.strip()); return f"Fútbol {'5' if m2[1] == '6' else m2[1]}" if m2 else "Fútbol 7" if re.search(r"BENJAM", n) and not re.search(r"INFANTIL|CADETE", n) else "Fútbol 11"
 TY = {"Fútbol 11": "1", "Fútbol 7": "2", "Fútbol sala": "3", "Fútbol 8": "4", "Fútbol 5": "5"}
 MIN = {"Fútbol 11": {"Cadete": 80, "Infantil": 70, "Alevín": 60, "": 90}, "Fútbol 7": {"Prebenjamín": 40, "Debutante": 40, "Benjamín": 50, "": 60}, "Fútbol 8": {"Prebenjamín": 40, "Debutante": 40, "Benjamín": 50, "": 60}, "Fútbol sala": {"": 40}, "Fútbol 5": {"": 40}}
 minutos = lambda t, c: MIN[t].get(c.replace(" femenino", ""), MIN[t][""])
@@ -243,6 +243,7 @@ def federacion(k, sal, antes, cache):
         try: gs = grupos(w, res, menu, c["id"])
         except Exception as e: fallos.append(str(e)); continue
         for gid, gn in gs:
+            if re.search(r"AMISTOS|LAGUNARTEKO", gn, re.I): continue
             cnt["grupos"] += 1
             try: g, cal = un_grupo(w, k, res, sid, c["id"], gid, gn, ymd, cal0.get(f"{k}-{gid}"), esc, cnt)
             except Exception as e: fallos.append(f"{q['name']} {gn}: {e}"); continue
