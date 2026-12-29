@@ -3,6 +3,7 @@ name: Sacar los grupos leídos
 on:
   push:
     branches: [claude/prueba-semanal]
+    paths: [.github/workflows/saca.yml]
 permissions:
   contents: write
   actions: read
@@ -16,7 +17,7 @@ jobs:
         with:
           name: paginas
           path: prueba/p
-          run-id: 52419633311
+          run-id: 52424826152
           github-token: ${{ github.token }}
       - run: pip install -q pillow numpy scipy && python3 prueba/saca.py
       - run: |

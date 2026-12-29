@@ -16,14 +16,18 @@ from pathlib import Path
 import sync_fed as S
 from ligas import una, L, R, lee
 
-# Medido con la web gallega el 29-12-2026: a una página cada 20 s sirve 31 y luego contesta en blanco, como si repusiera una cada 30 s. Se va por debajo
-PAUSA, TOPE = 40, 480             # segundos entre páginas y páginas al día: unas cinco horas y media como mucho
+# Medido con la web gallega el 29-12-2026: sirve 31 páginas a cada visitante y después contesta en blanco, igual a una cada 20 s que a una cada 40.
+# Por eso se leen TANDA páginas, por debajo de ese cupo, y se descansa DESCANSO segundos antes de seguir, siempre como el mismo visitante
+PAUSA, TANDA, DESCANSO, TOPE = 20, 28, 3600, 140             # TOPE: páginas en cada ejecución, unas cinco horas
 E = R / "estado"
 
 class Basta(Exception): pass
 
 class Web(S.Web):
-    def __init__(s, k, tope, pausa=PAUSA): s.tope = tope; super().__init__(k, tempfile.mkdtemp(), pausa)
+    def __init__(s, k, tope, pausa=PAUSA): s.tope = tope; s.pausado = 0; super().__init__(k, tempfile.mkdtemp(), pausa)
+    def pide(s, url):
+        if s.n and s.n % TANDA == 0 and s.n != s.pausado: print(f"{s.n} páginas; descanso de {DESCANSO // 60} minutos", flush=True); s.pausado = s.n; time.sleep(DESCANSO)
+        return super().pide(url)
     def get(s, ruta, minimo=3000):
         for i in range(3):
             if s.n >= s.tope: raise Basta("tope del día")
@@ -118,6 +122,7 @@ def al_dia(k, tope, ahora, w=None):
         for g in nuevos():
             c = comps.get(est["faltan"][g][0]) or est.get("nuevas", {}).get(est["faltan"][g][0])
             if c: haz("grupos nuevos", grupo, c, g, est["faltan"][g][1], True, True)
+            else: fallos.append(f"grupo {g}: su liga no está en el menú"); est["menu"] = ""        # mañana se vuelve a leer el menú
         hor = set(P["horarios"])
         for g in P["resultados"]: haz("resultados", grupo, dueño[g], g, "", True, g in hor)
         for g in P["horarios"]:

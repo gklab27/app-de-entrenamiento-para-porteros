@@ -8,12 +8,7 @@ def get(r, minimo=3000):
     f = D / (hashlib.sha1(r.encode()).hexdigest()[:16] + ".gz")
     if f.exists(): n0["ya"] += 1; return gzip.decompress(f.read_bytes()).decode("iso-8859-15", "replace")
     s = pide(r, minimo); f.write_bytes(gzip.compress(s.encode("iso-8859-15", "replace"))); return s
-TANDA, DESCANSO = 28, 3600; pide1 = w.pide
-def con_descanso(url):
-    # Mismo visitante todo el rato: 28 páginas, por debajo de las 31 que sirve la web, y una hora de descanso
-    if w.n and w.n % TANDA == 0: print(f"TANDA de {TANDA} terminada con {w.n} páginas; descanso de una hora", f"{time.time() - t0:.0f} s", flush=True); time.sleep(DESCANSO); w.ult = 0
-    return pide1(url)
-w.pide = con_descanso; w.get = get; t0 = time.time(); corte = ""
+w.get = get; t0 = time.time(); corte = ""
 for i, (g, c, n) in enumerate(json.load(open("prueba/grupos.json")), 1):
     try: q, cal = S.un_grupo(w, "gal", 1000120, "22", c, g, n, time.strftime("%y%m%d"), None, {}, collections.Counter())
     except diario.Basta as x: corte = str(x); break
