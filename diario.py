@@ -118,6 +118,7 @@ def al_dia(k, tope, ahora, w=None):
         for g in nuevos():
             c = comps.get(est["faltan"][g][0]) or est.get("nuevas", {}).get(est["faltan"][g][0])
             if c: haz("grupos nuevos", grupo, c, g, est["faltan"][g][1], True, True)
+            else: fallos.append(f"grupo {g}: su liga no está en el menú"); est["menu"] = ""        # mañana se vuelve a leer el menú
         hor = set(P["horarios"])
         for g in P["resultados"]: haz("resultados", grupo, dueño[g], g, "", True, g in hor)
         for g in P["horarios"]:
