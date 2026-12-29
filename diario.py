@@ -17,16 +17,20 @@ import sync_fed as S
 from ligas import una, L, R, lee
 
 # Medido con la web gallega el 29-12-2026: sirve 31 páginas a cada visitante y después contesta en blanco, igual a una cada 20 s que a una cada 40.
-# Por eso se leen TANDA páginas, por debajo de ese cupo, y se descansa DESCANSO segundos antes de seguir, siempre como el mismo visitante
-PAUSA, TANDA, DESCANSO, TOPE = 20, 28, 3600, 140             # TOPE: páginas en cada ejecución, unas cinco horas
+# Con una hora de descanso cada 28 páginas contestó bien a cinco tandas seguidas. Por eso se leen TANDA páginas, por debajo de ese cupo, y se
+# descansa DESCANSO segundos antes de seguir. Ese ritmo vale para el día entero: cada pasada espera también a que haya pasado una hora desde la última
+PAUSA, TANDA, DESCANSO, TOPE = 20, 28, 3600, 140             # TOPE: páginas en cada pasada, unas cinco horas
+LIMITE = 19200                                               # segundos: no se empieza otra tanda si la pasada acabaría más tarde (GitHub corta a las seis horas)
 E = R / "estado"
 
 class Basta(Exception): pass
 
 class Web(S.Web):
-    def __init__(s, k, tope, pausa=PAUSA): s.tope = tope; s.pausado = 0; super().__init__(k, tempfile.mkdtemp(), pausa)
+    def __init__(s, k, tope, pausa=PAUSA): s.tope = tope; s.pausado = 0; s.t0 = time.time(); super().__init__(k, tempfile.mkdtemp(), pausa)
     def pide(s, url):
-        if s.n and s.n % TANDA == 0 and s.n != s.pausado: print(f"{s.n} páginas; descanso de {DESCANSO // 60} minutos", flush=True); s.pausado = s.n; time.sleep(DESCANSO)
+        if s.n and s.n % TANDA == 0 and s.n != s.pausado:
+            if time.time() - s.t0 + DESCANSO + TANDA * (PAUSA + 5) > LIMITE: raise Basta("no queda tiempo para otra tanda en esta pasada")
+            print(f"{s.n} páginas; descanso de {DESCANSO // 60} minutos", flush=True); s.pausado = s.n; time.sleep(DESCANSO)
         return super().pide(url)
     def get(s, ruta, minimo=3000):
         for i in range(3):
@@ -60,10 +64,11 @@ def toca(ult, partido, hoy):
     return not ult or ult <= partido or dias(ult, hoy) >= max(1, dias(partido, hoy) // 2) and dias(partido, hoy) < 90
 
 def plan(k, viejo, cal, est, ahora):
+    ayer = min(ahora, ahora.replace(hour=2, minute=29))         # solo cuentan los partidos de días anteriores: así un grupo no se lee dos veces en un día de partido
     hoy = ahora.strftime("%y%m%d"); pron = (ahora + datetime.timedelta(days=8)).strftime("%y%m%d"); G = est["g"]; res, hor = [], []
     for c in viejo["comps"]:
         for g in c["groups"]:
-            v, e = cal[g["id"]], G.get(g["id"], {}); p = espera(v, ahora)
+            v, e = cal[g["id"]], G.get(g["id"], {}); p = espera(v, ayer)
             prox = min((m[4] or j[1] for j in v["r"] for m in j[2] if m[2] is None and (m[4] or j[1]) >= hoy), default="")
             if p and toca(e.get("clas"), p, hoy): res.append((-int(p), g["id"]))
             if prox and prox <= pron and dias(e.get("cal"), hoy) >= 4 or dias(e.get("cal"), hoy) >= 30: hor.append((prox or "999999", g["id"]))
@@ -143,7 +148,10 @@ def main():
     if "--plan" in arg:
         f = E / f"{k}.json"; P = plan(k, lee(L / f"{k}.json"), {g: c for f_ in (L / k / "cal").glob("*.json") for g, c in lee(f_)["g"].items()}, lee(f) if f.exists() else {"menu": "", "ligas": {}, "g": {}}, ahora)
         return print({a: b if isinstance(b, bool) else len(b) for a, b in P.items()})
-    datos, est, hecho, corte, fallos = al_dia(k, tope, ahora)
+    f = E / f"{k}.json"; w = Web(k, tope); falta = DESCANSO - (time.time() - (lee(f).get("fin", 0) if f.exists() else 0))
+    if falta > 0: print(f"la pasada anterior acabó hace poco: espera de {falta / 60:.0f} minutos", flush=True); time.sleep(falta)
+    datos, est, hecho, corte, fallos = al_dia(k, tope, ahora, w); est["fin"] = int(time.time())
+    if not hecho and not corte and not fallos: return print("Nada pendiente.")
     if not hecho: sys.exit(f"No se ha podido leer nada: {corte or fallos[:1]}. Se queda como estaba.")
     with tempfile.TemporaryDirectory() as t:
         t = Path(t); com, fed = S.FEDS[k][:2]; S.guarda(t / k, k, com, fed, *datos); una(k, t, t / "sal", "--ver" in arg)

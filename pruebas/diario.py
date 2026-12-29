@@ -48,4 +48,27 @@ def corre(tope, blanco=0, est=None):
 ok(all(nuevo[g["id"]] == cal[g["id"]] for g in con), "no recupera los resultados que faltaban"); ok(all(nuevo[g] == cal[g] for g in cal), "cambia grupos que no tocaba"); ok(datos[2] == (ultimo + datetime.timedelta(days=1)).date().isoformat(), "no avanza la fecha")
 ok(len(w.pidio) == len(set(w.pidio)), "pide dos veces lo mismo"); esperan = sum(bool(D.espera(v_, ultimo + datetime.timedelta(days=1, hours=3))) for v_ in roto.values()); ok(sum("Clasificacion" in r for r in w.pidio) <= esperan, "pide clasificaciones de grupos que no esperan nada"); print(f"{quita} resultados quitados y recuperados con {w.n} páginas ({esperan} grupos esperaban algo)")
 (datos, est, hecho, corte, fallos, w) = corre(5); ok(w.n == 5 and corte and hecho["resultados"] and datos[2] == d["updated"], f"tope: {w.n} {corte} {datos[2]}"); (datos, est, hecho, corte, fallos, w) = corre(5000, 4); ok(w.n == 4 and "blanco" in corte and datos[2] == d["updated"] and set(datos[4]) == set(cal), f"en blanco: {w.n} {corte}")
+
+# 4. El ritmo: una hora de descanso cada 28 páginas, sin empezar una tanda que no quepa en la pasada, y sin contar los partidos del mismo día
+reloj = [1e9]; duerme = []; t_, sl_, pi_ = D.time.time, D.time.sleep, S.Web.pide; D.time.time = lambda: reloj[0]
+def pausa(x): duerme.append(x); reloj[0] += x
+def pagina(s, url): s.n += 1; reloj[0] += D.PAUSA; return b"x" * 5000
+D.time.sleep = pausa; S.Web.pide = pagina
+def lee_hasta(inicio):
+    duerme.clear(); w = D.Web(k, D.TOPE); w.t0 = reloj[0] - inicio
+    try:
+        while True: w.get("x")
+    except D.Basta as x: return w.n, len(duerme), str(x)
+a_, b_ = lee_hasta(0), lee_hasta(3600); ok(a_ == (140, 4, "tope del día"), f"ritmo: {a_}"); ok(b_[:2] == (112, 3) and "tiempo" in b_[2], f"ritmo con espera previa: {b_}")
+g0 = next(g for g in con); hoy_ = datetime.datetime.strptime(ymd, "%y%m%d") + datetime.timedelta(days=1); uno = {g: {"t": [], "f": [], "r": []} for g in cal}; uno[g0["id"]] = {"t": ["A", "B"], "f": [], "r": [["1", hoy_.strftime("%y%m%d"), [[0, 1, None, None, 0, "1000", -1]]]]}
+E0 = {"menu": hoy_.strftime("%y%m%d"), "ligas": {}, "g": {g: {"cal": hoy_.strftime("%y%m%d"), "clas": ""} for g in cal}}; mira = lambda dia, h: D.plan(k, d, uno, E0, hoy_ + datetime.timedelta(days=dia, hours=h))["resultados"]
+ok(mira(0, 20) == [] and mira(1, 1) == [g0["id"]] and mira(1, 13) == [g0["id"]], f"partidos del mismo día: {mira(0, 20)} {mira(1, 1)}")
+# Sin nada pendiente no pide nada y acaba bien; si la pasada anterior acabó hace poco, espera lo que falte para la hora
+with tempfile.TemporaryDirectory() as t:
+    t = Path(t); (t / "ligas" / k / "cal").mkdir(parents=True); (t / "ligas" / f"{k}.json").write_text(json.dumps(d)); (t / "ligas" / k / "cal" / "00.json").write_text(json.dumps({"g": {g: {**v_, "r": []} for g, v_ in cal.items()}})); (t / "estado").mkdir(); D.L, D.E = t / "ligas", t / "estado"
+    real = datetime.datetime.now().strftime("%y%m%d"); antes = {"menu": real, "ligas": {c["id"]: real for c in d["comps"]}, "g": {g: {"cal": real, "clas": real} for g in cal}, "fin": reloj[0] - 600}; (t / "estado" / f"{k}.json").write_text(json.dumps(antes)); duerme.clear(); av = sys.argv; sys.argv = ["diario.py", k]
+    try: D.main(); ok(duerme == [3000] and json.loads((t / "estado" / f"{k}.json").read_text()) == antes, f"nada pendiente: {duerme}")
+    except SystemExit as x: ok(False, f"nada pendiente acaba mal: {x}")
+    sys.argv = av
+D.time.time, D.time.sleep, S.Web.pide = t_, sl_, pi_
 print("\n".join(mal[:12]) or "sin errores"); sys.exit(bool(mal))
