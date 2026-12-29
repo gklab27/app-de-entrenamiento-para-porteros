@@ -6,8 +6,8 @@ name: GK LAB, resultados de cada día
 on:
   schedule:
     - cron: "47 23 * * *"
-    # - cron: "47 5 * * *"           # se activan cuando acabe de leerse Galicia entera, para no juntar dos lecturas
-    # - cron: "47 11 * * *"
+    - cron: "47 5 * * *"
+    - cron: "47 11 * * *"
   workflow_dispatch:
     inputs:
       clave:
