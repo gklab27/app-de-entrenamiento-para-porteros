@@ -1,6 +1,6 @@
 name: GK LAB, resultados de cada día
 # Pone al día las ligas de Galicia (RFGF, www.futgal.es) todas las noches: resultados, clasificaciones, horarios y escudos de equipos nuevos.
-# Lee solo los grupos que lo necesitan, una página cada 40 segundos y con un tope diario. Si la web contesta en blanco, se para, guarda lo leído
+# Lee solo los grupos que lo necesitan, en tandas de 28 páginas con descanso entre ellas y con un tope. Si la web contesta en blanco, se para, guarda lo leído
 # y sigue al día siguiente (diario.py). Los horarios van en UTC. GitHub solo ejecuta el «schedule» desde la rama principal.
 on:
   schedule:
@@ -12,7 +12,7 @@ on:
         default: "gal"
       tope:
         description: "Páginas como mucho"
-        default: "480"
+        default: "140"
 permissions:
   contents: write
 concurrency:
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 355
     env:
       CLAVE: ${{ inputs.clave || 'gal' }}
-      TOPE: ${{ inputs.tope || '480' }}
+      TOPE: ${{ inputs.tope || '140' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
