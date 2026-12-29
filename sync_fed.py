@@ -79,8 +79,8 @@ FUERA = re.compile(r"COPA|KOPA|TROFEO|TORNEO|FIESTA|AMISTOS|LAGUNARTEKO|SELECCI|
 TILDES = dict(p.split(":") for p in """division:división autonomica:autonómica autonomico:autonómico alevin:alevín benjamin:benjamín prebenjamin:prebenjamín pre-benjamin:prebenjamín futbol:fútbol federacion:federación
  iniciacion:iniciación leon:león almeria:almería cadiz:cádiz cordoba:córdoba jaen:jaén malaga:málaga avila:ávila region:región clasificacion:clasificación promocion:promoción titulo:título
  ascension:ascensión participacion:participación cataluña:cataluña malaga:málaga algeciras:algeciras segunda:segunda andalucia:andalucía asturias:asturias unico:único bebe:bebé bebes:bebés formacion:formación
- provincia:provincia aragon:aragón comite:comité ciudad:ciudad diputacion:diputación educacion:educación extremeña:extremeña fomento:fomento cartagena:cartagena caceres:cáceres""".split())
-SIGLAS = {"rfef", "rffm", "rfaf", "rfgf", "futgal", "uclm", "fexf", "jjee", "jjdd", "jedes", "jex", "jdm", "ff", "fjc", "fc", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "i"}
+ provincia:provincia aragon:aragón comite:comité ciudad:ciudad diputacion:diputación educacion:educación extremeña:extremeña biberon:biberón benxamin:benxamín categoria:categoría fomento:fomento cartagena:cartagena caceres:cáceres""".split())
+SIGLAS = {"dop", "xx", "xlvi", "rfef", "rffm", "rfaf", "rfgf", "futgal", "uclm", "fexf", "jjee", "jjdd", "jedes", "jex", "jdm", "ff", "fjc", "fc", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "i"}
 MENUDAS = {"de", "del", "la", "las", "los", "el", "y", "e", "fase", "a", "en", "por", "para", "con", "o"}
 VASCO = re.compile(r"MAILA|FASEA|NESK|MUTIL|MUTIK|EMAKUME|GIZON|ARETO|ALEBIN|KADETE|GAZTE|JUBENIL|LURRALDE|ESKOLA|EUSKAL|LEHEN|BIGARREN|HIRUGARREN|TXAPEL|HAURRE|OHOREZKO|URTEA|URTEKO|FUTBOLA\b|MULTZO|IGOERA|JAITSIERA|ERREKREATIBO|PARTAIDETZA|TALDE|FEMENINOA|BAKARRA|POSTUAK|ERRENDIMENDU|ZENTRO|SEKTORE", re.I)
 
@@ -270,8 +270,9 @@ def federacion(k, sal, antes, cache):
             for fila in g.get("table") or g["teams"]: fila[1] = ix.setdefault(fila[1], len(ix)) if fila[1] else -1
     guarda(sal / k, k, com, fed, temp, sid, hoy.isoformat(), comps, cals, ix); return {"ligas": len(comps), "grupos": n, "peticiones": w.n, "reintentos": w.mal, "fallos": fallos, "s": round(time.time() - t0), **{a: cnt[a] for a in ("resultados", "sin", "por jugar", "raros", "heredados", "renombrados")}}
 
-def un_grupo(w, k, res, sid, comp, gid, nombre, ymd, viejo, esc, cnt):
-    q = f"codtemporada={sid}&codcompeticion={comp}&codgrupo={gid}"; jor = lee_calendario(w.get(f"NFG_VisCalendario_Vis?cod_primaria={res}&{q}&CDetalle=1")); c, r = lee_clasificacion(w.get(f"NFG_VisClasificacion?cod_primaria={res}&{q}"))
+def un_grupo(w, k, res, sid, comp, gid, nombre, ymd, viejo, esc, cnt, jor=None, tabla=None, cruzada=True):
+    """Lee un grupo. diario.py le pasa el calendario (jor) o la clasificación (tabla) que ya tiene cuando no toca volver a pedirlos."""
+    q = f"codtemporada={sid}&codcompeticion={comp}&codgrupo={gid}"; jor = jor or lee_calendario(w.get(f"NFG_VisCalendario_Vis?cod_primaria={res}&{q}&CDetalle=1")); c, r = (tabla, {}) if tabla else lee_clasificacion(w.get(f"NFG_VisClasificacion?cod_primaria={res}&{q}"))
     nombres = {clave(f[0]): f[0] for f in c["table"]}; cods = {clave(f[0]): f[1] for f in c["table"] if f[1]}
     for _, _, ms, libres in jor:
         for t in [x for m in ms for x in m[:2]] + libres: nombres.setdefault(clave(t), t)
@@ -298,7 +299,7 @@ def un_grupo(w, k, res, sid, comp, gid, nombre, ymd, viejo, esc, cnt):
             for m in j[2]:
                 if m[2] is not None and j[0].isdigit(): r.setdefault((int(j[0]), T[m[0]], T[m[1]]), (m[2], m[3]))
     falta = [1 for n, d, ms, _ in jor for m in ms if (m[2] or d or "999999") < ymd and (n, clave(m[0]), clave(m[1])) not in r]
-    if falta:
+    if falta and cruzada:
         x = lee_cruzada(w.get(f"NFG_VisTablaCruzada?cod_primaria={res}&CodGrupo={gid}", 1500)); r = {**r, **x}
     t, f, rondas = {}, {}, []
     for n, d, ms, libres in jor:

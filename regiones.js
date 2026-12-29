@@ -11,6 +11,7 @@ const Regiones = (() => {
     ['ceu', 'Ceuta', 'RFFCE', 'www.rffce.es/pnfg/'],
     ['val', 'Comunitat Valenciana', 'FFCV', 'ffcv.es/competiciones/', true],     // solo equipos y calendario: su web no deja leer los resultados
     ['ext', 'Extremadura', 'FEXF', 'www.fexfutbol.com/pnfg/'],
+    ['gal', 'Galicia', 'RFGF', 'www.futgal.es/pnfg/'],
     ['bal', 'Illes Balears', 'FFIB', 'www.ffib.es/Fed/'],
     ['rio', 'La Rioja', 'FRF', 'www.frfutbol.com/pnfg/'],
     ['mel', 'Melilla', 'RFMF', 'www.rfmf.es/pnfg/'],
@@ -21,7 +22,7 @@ const Regiones = (() => {
     ['gip', 'País Vasco · Gipuzkoa', 'FGF-GFF', 'www.gipuzkoafutbola.eus/pnfg/'],
     ['nac', 'Ligas nacionales', 'RFEF', 'resultados.rfef.es/pnfg/'],
   ].map(([k, name, fed, web, solo], i) => ({ k, name, fed, solo, web: 'https://' + web, host: web.replace(/\/.*/, '').replace(/^www\./, ''), base: i * 1e5 }));
-  const por = Object.fromEntries(L.map(r => [r.k, r])), SIN = ['Andalucía', 'Canarias', 'Cataluña', 'Galicia'];   // aún sin datos completos: no se ofrecen
+  const por = Object.fromEntries(L.map(r => [r.k, r])), SIN = ['Andalucía', 'Canarias', 'Cataluña'];   // aún sin datos completos: no se ofrecen
   const de = id => { const k = /^([a-z]{3})-/.exec(id || '')?.[1]; return por[k] ? k : 'mad'; };
   const ruta = (k, f) => k === 'mad' ? f : `ligas/${k}/${f}`, archivo = k => k === 'mad' ? 'rffm.json' : `ligas/${k}.json`;
   // El número de cada escudo se hace único entre federaciones: así el resto de la app no tiene que saber de cuál viene
