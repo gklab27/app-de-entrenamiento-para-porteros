@@ -1,21 +1,28 @@
 name: Medir respuestas
-# Ensayo corto y con pausa: comprueba si la web de la federación gallega deja leer desde aquí. Se para en la primera respuesta en blanco.
+# Completa los grupos de Galicia que faltan, una página cada 40 segundos. Espera antes de empezar para dejar descansar la web y se para en la primera respuesta en blanco.
 on:
   push:
     branches: [claude/prueba-semanal]
 permissions:
   contents: read
+  actions: read
 jobs:
-  mide:
+  llena:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
-      - run: python3 prueba/mide.py 20
+      - uses: actions/download-artifact@v4
+        with:
+          name: paginas
+          path: prueba/p
+          run-id: 52417975884
+          github-token: ${{ github.token }}
+      - run: ls prueba/p | wc -l && sleep 900
+      - run: python3 -u prueba/llena.py 40 490
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: paginas
           path: prueba/p
-          retention-days: 2
-          if-no-files-found: ignore
+          retention-days: 3
