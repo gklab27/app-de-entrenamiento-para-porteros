@@ -44,6 +44,7 @@ Pon la dirección de la web con venta en `SITIO`, al principio de `pago.js`, y p
 - El código llega con el recibo. Con él y el correo se activa en otros dispositivos.
 - Al devolver un pago entero desde Stripe, el acceso se cierra solo: la app lo comprueba una vez por semana.
 - La oferta con código está en `servidor/pago.mjs` (`PROMO`: código, precio y hora en que termina). Al acabar, el campo del código desaparece solo.
+- Los códigos de regalo (`REGALOS` en `servidor/pago.mjs`) dan la versión completa gratis y valen una sola vez: no pasan por Stripe, el primer correo que usa uno se lo queda y el código pasa a ser su código de acceso. No caducan. En el repositorio solo va la huella, nunca el código. Para crear otro, inventa 12 letras o números al azar sin 0, O, 1 ni I, añade a la lista el resultado de `node -e "const h=x=>require('crypto').createHash('sha256').update(x).digest('hex');console.log(h('gk-regalo:'+h('gk-nube:'+process.argv[1])))" CODIGO` y publica. Para cerrar un acceso, quita su huella: la app lo comprueba una vez por semana. La prueba es `pruebas/regalo.js`.
 - El precio está en `servidor/pago.mjs` (`PRECIO`, en céntimos) y qué queda abierto sin comprar, en `app.js` (`route` y `FREE`).
 - El anuncio del descuento en el inicio está en `pago.js` (`OFERTA`) y tiene que decir lo mismo que `PROMO` en `servidor/pago.mjs`; la prueba `pago.js` lo comprueba. Desaparece solo al acabar la oferta.
 - El ejemplo enseña la app entera, pero no guarda, no descarga y no adjunta nada (`gate` en `app.js`).

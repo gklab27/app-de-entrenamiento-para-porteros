@@ -18,6 +18,7 @@ export class Cuaderno {
   // Solo lo llama servidor/pago.mjs. «x-gk-compra» lo pone él después de preguntar a Stripe: nunca llega de fuera
   async fetch(req) {
     const op = new URL(req.url).pathname.slice(1), visto = req.headers.get('x-gk-compra'), ahora = Date.now();
+    if (op === 'regalo') return j(this.regalo(req.headers.get('x-gk-quien'), !!req.headers.get('x-gk-canjea')));
     if (op === 'baja') { if (this.hay()) { this.pon({ compra: 0 }); await this.s.setAlarm(ahora + BAJA); } return j({ ok: true }); }
     if (visto === 'pagado') { this.crea(); this.pon({ compra: ahora }); await this.s.setAlarm(ahora + OLVIDO); }
     const f = this.hay() ? this.lee() : {};
@@ -29,6 +30,12 @@ export class Cuaderno {
     const b = await req.json().catch(() => null), desde = b?.desde, cambios = b?.cambios;
     if (!Number.isInteger(desde) || desde < 0 || !Array.isArray(cambios) || cambios.length > 500 || cambios.some(c => !/^[0-9a-f]{32}$/.test(c?.k) || !Number.isInteger(c.n) || c.n < 0 || c.c !== null && (typeof c.c !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(c.c)))) return j({ ok: false, error: 'datos' }, 400);
     return j(this.s.transactionSync(() => this.junta(b.cuaderno, desde, cambios)));
+  }
+
+  // Un código de regalo tiene su propio almacén, sin fecha de borrado. Guarda la huella del correo que lo usó, no el correo
+  regalo(quien, canjea) {
+    let f = this.hay() ? this.lee() : {}; if (!f.quien && quien && canjea) { this.crea(); this.pon({ quien, desde: Date.now() }); f = { quien }; }
+    return { usado: !!f.quien, suyo: !!f.quien && f.quien === quien };
   }
 
   junta(id, desde, cambios) {

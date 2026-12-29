@@ -12,6 +12,9 @@ const PRECIO = 799, MONEDA = 'eur', VERSION = '2026-09-30.endive', TIPOS = ['car
 const PROMO = { codigo: 'GKLAB27', precio: 399, hasta: Date.parse('2027-01-04T00:00:00+01:00') };
 const promo = () => Date.now() < PROMO.hasta;
 const rebaja = c => promo() && String(c || '').toUpperCase().replace(/\s/g, '') === PROMO.codigo;
+// Códigos de regalo: 100 % de descuento y un solo uso. Aquí solo están sus huellas, que no sirven para averiguarlos. Cada uno queda unido
+// al primer correo que lo usa y pasa a ser su código de acceso. Al quitar una huella de la lista, ese acceso se cierra (ver LEEME.md)
+const REGALOS = ['829f48a41823d9efc8c2eb0e9cfa5c24690dbc458b6d1865c4cc3658ea656561'];
 const DATOS = ['VENDEDOR', 'NIF', 'DIRECCION', 'CORREO'];
 const json = (o, status = 200) => Response.json(o, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 const no = (error, status = 400) => json({ ok: false, error }, status);
@@ -36,11 +39,24 @@ async function stripe(env, metodo, ruta, datos) {
 
 // Código de 12 letras y números sin los que se confunden (0, O, 1, I). Llega con el recibo y abre la app en otros dispositivos
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const nuevoCodigo = () => 'GK-' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => ABC[b % 32]).join('').replace(/(.{4})(?=.)/g, '$1-');
+const conGuiones = c => 'GK-' + c.replace(/(.{4})(?=.)/g, '$1-');
+const nuevoCodigo = () => conGuiones([...crypto.getRandomValues(new Uint8Array(12))].map(b => ABC[b % 32]).join(''));
 const limpia = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^GK(?=.{12}$)/, '');
 const correoDe = c => { const s = String(c || '').trim().toLowerCase(); return s.length <= 254 && /^[^\s@<>()",;:\\]+@[^\s@.<>()",;:\\]+(\.[^\s@.<>()",;:\\]+)+$/.test(s) ? s : ''; };
 const ajeno = (req, url) => { const o = req.headers.get('origin'); return !!o && o !== url.origin || !/^application\/json/.test(req.headers.get('content-type') || ''); };
 const nombreDe = n => { const s = String(n || '').replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim(); return s.length <= 100 && /^\p{L}\S* .*\p{L}/u.test(s) ? s : ''; };
+
+// ───────── Códigos de regalo. No pasan por Stripe. Quién lo ha usado se guarda en un almacén propio (nube.mjs), que no se borra con la copia del cuaderno
+const huella = async x => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const almacen = (env, n) => { const casa = env.SIN_REGION ? env.CUADERNO : env.CUADERNO.jurisdiction('eu'); return casa.get(casa.idFromName(n)); };      // en la Unión Europea; en las pruebas, fuera de Cloudflare, no hay regiones
+const paseDe = codigo => huella('gk-nube:' + codigo);
+const esRegalo = async (env, pase) => !!env.CUADERNO && REGALOS.includes(await huella('gk-regalo:' + pase));
+// Dice si está usado y si lo usó ese correo. Con «canjea», si está libre se lo queda
+async function regalo(env, pase, correo, canjea) {
+  const r = await almacen(env, 'regalo:' + pase).fetch('https://cuaderno/regalo', { method: 'POST', headers: { 'x-gk-quien': correo ? await huella(`gk-correo:${pase}:${correo}`) : '', ...(canjea ? { 'x-gk-canjea': '1' } : {}) } });
+  if (!r.ok) throw new Error('regalo ' + r.status); return r.json();
+}
+const accesoRegalo = (correo, codigo) => ({ ok: true, correo, codigo: conGuiones(codigo), regalo: true });
 
 const CON = ['payment_intent.latest_charge'];
 // Una compra vale si es de esta app, está pagada y no se ha devuelto entera
@@ -51,8 +67,19 @@ function estado(s) {
 }
 const acceso = s => ({ ok: true, correo: s.customer_details?.email || s.customer_email || s.metadata.correo, codigo: s.metadata.codigo });
 
+async function descuento(req, env) {
+  const b = await req.json().catch(() => null), c = limpia(b?.codigo); if (rebaja(b?.codigo)) return json({ ok: true, codigo: PROMO.codigo, precio: PROMO.precio });
+  const pase = c.length === 12 && await paseDe(c); if (!pase || !await esRegalo(env, pase)) return json({ ok: false, error: 'descuento' });
+  return (await regalo(env, pase)).usado ? json({ ok: false, error: 'usado' }) : json({ ok: true, codigo: conGuiones(c), precio: 0, regalo: true });
+}
 async function comprar(req, env, url) {
   const b = await req.json().catch(() => null); if (!b || typeof b !== 'object') return no('datos');
+  // Con un código de regalo no hay cobro: basta el correo, y entra al momento
+  const dado = limpia(b.descuento), pase = dado.length === 12 && await paseDe(dado);
+  if (pase && await esRegalo(env, pase)) {
+    const correo = correoDe(b.correo); if (!correo) return no('correo'); if (b.acepto !== true) return no('acepto');
+    return (await regalo(env, pase, correo, true)).suyo ? json(accesoRegalo(correo, dado)) : no('usado');
+  }
   const nombre = nombreDe(b.nombre), correo = correoDe(b.correo); if (!nombre) return no('nombre'); if (!correo) return no('correo'); if (b.acepto !== true) return no('acepto');
   // Con un código que no vale no se cobra el precio entero sin avisar
   const con = !!String(b.descuento || '').trim(); if (con && !rebaja(b.descuento)) return no('descuento');
@@ -76,6 +103,7 @@ async function porSesion(env, id) {
 }
 async function porCodigo(req, env) {
   const b = await req.json().catch(() => null), correo = correoDe(b?.correo), codigo = limpia(b?.codigo); if (!correo) return no('correo'); if (codigo.length !== 12) return no('codigo');
+  const pase = await paseDe(codigo); if (await esRegalo(env, pase)) { const r = await regalo(env, pase, correo); return r.suyo ? json(accesoRegalo(correo, codigo)) : json({ ok: false, error: r.usado ? 'no' : 'regalo' }); }
   const l = await stripe(env, 'GET', 'checkout/sessions', { limit: 100, status: 'complete', customer_details: { email: correo }, expand: CON.map(c => 'data.' + c) });
   // La respuesta es la misma si falla el correo o el código, para no decir quién ha comprado
   const s = (l.data || []).find(s => limpia(s.metadata?.codigo) === codigo), e = s ? estado(s) : 'no'; return e === 'pagado' ? json(acceso(s)) : json({ ok: false, error: e });
@@ -84,20 +112,19 @@ async function porCodigo(req, env) {
 // ───────── Copia del cuaderno
 // El dispositivo se identifica con un «pase» que sale de su código de compra; con el pase no se puede averiguar el código ni descifrar nada.
 // Las cabeceras llevan «auth» en el nombre para que Cloudflare las tape en sus registros
-const huella = async x => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x)))].map(b => b.toString(16).padStart(2, '0')).join('');
 const DUENO = 'd865e599048bebf67e69062ef21060f1a9abb33ecff3fd245fb39f1e2ea67995';      // huella del pase del dueño, que no pasa por Stripe
 async function compraDe(env, correo, pase) {
   if (await huella('gk-dueno:' + pase) === DUENO) return 'pagado'; if (!correo) return 'no';
+  if (await esRegalo(env, pase)) return (await regalo(env, pase, correo)).suyo ? 'pagado' : 'no';
   const l = await stripe(env, 'GET', 'checkout/sessions', { limit: 100, status: 'complete', customer_details: { email: correo }, expand: CON.map(c => 'data.' + c) });
-  for (const s of l.data || []) if (s.metadata?.app === 'gk-lab' && await huella('gk-nube:' + limpia(s.metadata.codigo)) === pase) return estado(s);
+  for (const s of l.data || []) if (s.metadata?.app === 'gk-lab' && await paseDe(limpia(s.metadata.codigo)) === pase) return estado(s);
   return 'no';
 }
 async function cuaderno(req, env, op) {
   const pase = req.headers.get('x-gk-auth-pase') || ''; let correo = ''; try { correo = correoDe(decodeURIComponent(req.headers.get('x-gk-auth-correo') || '')); } catch { }
   if (!/^[0-9a-f]{64}$/.test(pase)) return no('codigo'); if (!env.CUADERNO) return no('cerrado', 503);
   if (+req.headers.get('content-length') > CUERPO) return no('grande', 413); const cuerpo = await req.arrayBuffer(); if (cuerpo.byteLength > CUERPO) return no('grande', 413);
-  // Los datos se guardan en la Unión Europea. En las pruebas, fuera de Cloudflare, no hay regiones
-  const casa = env.SIN_REGION ? env.CUADERNO : env.CUADERNO.jurisdiction('eu'), hilo = casa.get(casa.idFromName(pase));
+  const hilo = almacen(env, pase);
   const pide = (op, compra) => hilo.fetch('https://cuaderno/' + op, { method: 'POST', body: op === 'junta' ? cuerpo : undefined, headers: compra ? { 'x-gk-compra': compra } : {} });
   // Los datos van y vienen sin abrirlos aquí, que pueden ser grandes
   const pasa = x => new Response(x.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
@@ -118,8 +145,7 @@ export default {
     if (!activo(env)) return no('cerrado', 503);
     // Solo desde la propia página
     if (req.method === 'POST' && ajeno(req, url)) return no('origen', 403);
-    if (via === 'POST /api/descuento') { const b = await req.json().catch(() => null); return rebaja(b?.codigo) ? json({ ok: true, codigo: PROMO.codigo, precio: PROMO.precio }) : json({ ok: false, error: 'descuento' }); }
-    try { return via === 'POST /api/pago' ? await comprar(req, env, url) : via === 'POST /api/acceso' ? await porCodigo(req, env) : await porSesion(env, url.searchParams.get('sesion') || ''); }
+    try { return via === 'POST /api/descuento' ? await descuento(req, env) : via === 'POST /api/pago' ? await comprar(req, env, url) : via === 'POST /api/acceso' ? await porCodigo(req, env) : await porSesion(env, url.searchParams.get('sesion') || ''); }
     catch (e) { console.error('stripe', e.status || '', e.code || '', e.message); return e.status === 404 ? json({ ok: false, error: 'no' }) : json({ ok: false, error: 'stripe', ...(pruebas(env) ? { detalle: [e.status, e.code].filter(Boolean).join(' ') } : {}) }, 502); }
   }
 };
