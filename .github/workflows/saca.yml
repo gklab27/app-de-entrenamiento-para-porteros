@@ -17,7 +17,7 @@ jobs:
         with:
           name: paginas
           path: prueba/p
-          run-id: 52424826152
+          run-id: 52467906986
           github-token: ${{ github.token }}
       - run: pip install -q pillow numpy scipy && python3 prueba/saca.py
       - run: |
