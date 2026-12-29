@@ -79,13 +79,14 @@ FUERA = re.compile(r"COPA|KOPA|TROFEO|TORNEO|FIESTA|AMISTOS|LAGUNARTEKO|SELECCI|
 TILDES = dict(p.split(":") for p in """division:división autonomica:autonómica autonomico:autonómico alevin:alevín benjamin:benjamín prebenjamin:prebenjamín pre-benjamin:prebenjamín futbol:fútbol federacion:federación
  iniciacion:iniciación leon:león almeria:almería cadiz:cádiz cordoba:córdoba jaen:jaén malaga:málaga avila:ávila region:región clasificacion:clasificación promocion:promoción titulo:título
  ascension:ascensión participacion:participación cataluña:cataluña malaga:málaga algeciras:algeciras segunda:segunda andalucia:andalucía asturias:asturias unico:único bebe:bebé bebes:bebés formacion:formación
- provincia:provincia aragon:aragón comite:comité ciudad:ciudad diputacion:diputación educacion:educación extremeña:extremeña biberon:biberón benxamin:benxamín categoria:categoría fomento:fomento cartagena:cartagena caceres:cáceres""".split())
-SIGLAS = {"dop", "xx", "xlvi", "rfef", "rffm", "rfaf", "rfgf", "futgal", "uclm", "fexf", "jjee", "jjdd", "jedes", "jex", "jdm", "ff", "fjc", "fc", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "i"}
+ provincia:provincia aragon:aragón comite:comité ciudad:ciudad diputacion:diputación educacion:educación extremeña:extremeña consolacion:consolación biberon:biberón benxamin:benxamín categoria:categoría fomento:fomento cartagena:cartagena caceres:cáceres""".split())
+SIGLAS = {"dop", "xx", "xlvi", "afac", "rfef", "rffm", "rfaf", "rfgf", "futgal", "uclm", "fexf", "jjee", "jjdd", "jedes", "jex", "jdm", "ff", "fjc", "fc", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "i"}
 MENUDAS = {"de", "del", "la", "las", "los", "el", "y", "e", "fase", "a", "en", "por", "para", "con", "o"}
 VASCO = re.compile(r"MAILA|FASEA|NESK|MUTIL|MUTIK|EMAKUME|GIZON|ARETO|ALEBIN|KADETE|GAZTE|JUBENIL|LURRALDE|ESKOLA|EUSKAL|LEHEN|BIGARREN|HIRUGARREN|TXAPEL|HAURRE|OHOREZKO|URTEA|URTEKO|FUTBOLA\b|MULTZO|IGOERA|JAITSIERA|ERREKREATIBO|PARTAIDETZA|TALDE|FEMENINOA|BAKARRA|POSTUAK|ERRENDIMENDU|ZENTRO|SEKTORE", re.I)
 
 def bonito(s):
     s = txt(s).strip(" -·."); s = re.sub(r"\s*-\s*$", "", s)
+    if re.search(r"[|<>]", s): s = " - ".join(x for x in re.split(r"\s*[|<>]+\s*", s) if x); s = re.sub(r"\bGr\.? ?(?=[A-Z]\b)", "Grupo ", s, flags=re.I)   # Galicia separa con | < >
     if re.search(r"/\s|\s/", s):                         # nombres en dos idiomas: queda el castellano
         p = [x.strip(" -") for x in re.split(r"\s*/\s+|\s+/\s*", s) if x.strip(" -")]; q = [x for x in p if not VASCO.search(x)]
         if q and len(q) < len(p): s = q[0]
@@ -97,6 +98,7 @@ def bonito(s):
         out.append(l if i and n in MENUDAS else re.sub(r"(^|[(\"/-])([^\W\d_])", lambda m: m[1] + m[2].upper(), l))
     s = re.sub(r"^Campeonato Nacional de Liga de (?=\w)", "", " ".join(out)); s = re.sub(r"\bF\.?\s?S\.?(?=\s|$|\))", "FS", s, flags=re.I)
     s = re.sub(r"(?<=\w) -(?=[A-Z][a-z])", " - ", s); s = re.sub(r"(?<=\w)- (?=\w)", " - ", s); s = re.sub(r"(\d[ªº])(?=[a-z]{3})", r"\1 ", s); s = re.sub(r"(?<=\w)\s*-\s*(?=\d+ª )", " - ", s); s = re.sub(r"\b(Nivel|Categoría|Serie|División|Liga) a(?![\w'])", r"\1 A", s)
+    s = re.sub(r"(?<= - )([a-zñ])", lambda m: m[1].upper(), s); s = re.sub(r"\b1º [Ff]ase", "1ª fase", s); s = re.sub(r"\b([dl])\.([hg])\.(f\.)?(?=\s|$)", lambda m: m[0].upper() if not m[3] else "LGF", s, flags=re.I); s = re.sub(r"\bLgf\b", "LGF", s); s = re.sub(r"(?i)-Grupo ?(?=\d)", " - Grupo ", s)
     return re.sub(r"\s+", " ", s)
 
 def grupo(s):
@@ -288,6 +290,7 @@ def un_grupo(w, k, res, sid, comp, gid, nombre, ymd, viejo, esc, cnt, jor=None, 
             if len(queda[0]) == 1: alias[queda[0][0]] = queda[1][0]
             nuevo = lambda t: nombres[alias[clave(t)]] if clave(t) in alias else t; [nombres.pop(a, None) for a in alias]; cnt["renombrados"] += len(alias)
             jor = [(n, d, [(nuevo(m[0]), nuevo(m[1]), *m[2:]) for m in ms], [nuevo(x) for x in lib]) for n, d, ms, lib in jor]
+    if len({clave(f[0]) for f in c["table"]}) < len(c["table"]): cnt["raros"] += 1; return None, None      # dos equipos con el mismo nombre: no se sabe de quién es cada partido
     if len(nombres) < 4 or not jor: cnt["raros"] += 1; return None, None               # finales sueltas, grupos vacíos
     rivales = collections.defaultdict(set)
     for _, _, ms, _ in jor:
