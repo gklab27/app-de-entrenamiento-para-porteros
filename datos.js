@@ -103,7 +103,7 @@ function demoData(today, add) {
           p.rpe = Math.max(2, Math.min(10, Math.round((m ? 7 : M.rpeT) * push + ri(-1, 1)))); p.min = min;
           if (!m) { p.dive = ri(14, 46); p.jump = ri(8, 30); p.kick = ri(10, 40); }
           if (m && i === 0) { p.shots = []; for (let q = ri(3, 8); q--;) { const z = [6, 8, 7, 4, 3, 5, 0, 2, 6][ri(0, 8)]; p.shots.push({ z, r: rnd() < .24 ? 'g' : 'p' }); } }
-        }
+        } else if (done && !away && m && !min) p.min = 0;      // convocado sin jugar
       });
       const gc = Object.values(players).reduce((a, p) => a + (p.shots || []).filter(s => s.r === 'g').length, 0), L = m && tid === 'e1' ? mios[w] : null;
       sessions['s' + (++n)] = m
